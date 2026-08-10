@@ -21,6 +21,10 @@ allprojects {
             name = 'j4c0b3y'
             url = 'https://repo.j4c0b3y.net/public/'
         }
+        maven {
+            name = 'placeholderapi'
+            url = 'https://repo.extendedclip.com/content/repositories/placeholderapi/'
+        }
     }
 }
 
@@ -30,18 +34,13 @@ subprojects {
 
     java {
         toolchain {
-            languageVersion = JavaLanguageVersion.of(21)
+            languageVersion = JavaLanguageVersion.of(26)
         }
     }
 
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
         options.release = 21
-        options.compilerArgs.addAll([
-            '-Xlint:deprecation',
-            '-Xlint:unchecked',
-            '-Xlint:cast'
-        ])
     }
 }
 

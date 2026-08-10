@@ -3,6 +3,8 @@ package ir.naiolix.networkcore.core.cores.punishment;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentSettings;
 import ir.naiolix.networkcore.core.base.Core;
 import ir.naiolix.networkcore.core.context.CoreContext;
+import ir.naiolix.networkcore.common.punishment.BlacklistRedisStore;
+import ir.naiolix.networkcore.common.network.RedisBusSettings;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
 import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.punishment.cache.ActivePunishmentCache;
@@ -73,11 +75,14 @@ public final class PunishmentCore extends Core {
             this.messages
         );
         this.muteQuery = new PunishmentMuteQueryService(enforcement);
+        RedisBusSettings bus = NetworkCore.getInstance().busSettings();
+        BlacklistRedisStore blacklistStore = new BlacklistRedisStore(bus.redisUri(), bus.namespace());
         this.service = new PunishmentServiceImpl(
             NetworkCore.getInstance().service(),
             this.repository,
             this.cache,
-            enforcement
+            enforcement,
+            blacklistStore
         );
         this.service.start();
         this.menus = new PunishmentMenuService(

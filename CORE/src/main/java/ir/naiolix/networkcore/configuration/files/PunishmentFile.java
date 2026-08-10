@@ -49,7 +49,7 @@ public final class PunishmentFile extends StaticConfig {
         public static int HISTORY_LIMIT = 10;
         public static boolean BLOCK_CHAT_WHEN_MUTED = true;
         public static boolean BLOCK_PRIVATE_MESSAGES_WHEN_MUTED = true;
-        public static boolean ENFORCE_LOGIN_BANS = true;
+        public static boolean ENFORCE_LOGIN_BANS = false;
         public static boolean ENFORCE_IP_BLACKLIST = true;
         public static List<String> ONLINE_BAN_JAIL_COMMANDS = List.of();
         public static String BAN_SCOPE_MODE = "GLOBAL";

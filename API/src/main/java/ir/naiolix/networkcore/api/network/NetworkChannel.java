@@ -13,7 +13,8 @@ public enum NetworkChannel {
     BROADCAST("broadcast"),
     MAINTENANCE("maintenance"),
     CHAT("chat"),
-    HEARTBEAT("heartbeat");
+    HEARTBEAT("heartbeat"),
+    FRIENDS("friends");
 
     private final String key;
 

@@ -19,8 +19,50 @@ public record PunishmentRecord(
     boolean active,
     UUID revokedBy,
     String revokeReason,
-    Instant revokedAt
+    Instant revokedAt,
+    Long originalDurationMs,
+    boolean countsTowardLadder
 ) {
+
+    public PunishmentRecord(
+        UUID id,
+        PunishmentType type,
+        PunishmentTargetType targetType,
+        UUID targetId,
+        String targetName,
+        UUID issuerId,
+        String issuerName,
+        String reason,
+        String evidence,
+        String sourceServer,
+        Instant createdAt,
+        Instant expiresAt,
+        boolean active,
+        UUID revokedBy,
+        String revokeReason,
+        Instant revokedAt
+    ) {
+        this(
+            id,
+            type,
+            targetType,
+            targetId,
+            targetName,
+            issuerId,
+            issuerName,
+            reason,
+            evidence,
+            sourceServer,
+            createdAt,
+            expiresAt,
+            active,
+            revokedBy,
+            revokeReason,
+            revokedAt,
+            null,
+            true
+        );
+    }
 
     public PunishmentRecord {
         if (id == null) {

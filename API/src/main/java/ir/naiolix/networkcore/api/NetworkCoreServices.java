@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.api;
 
+import ir.naiolix.networkcore.api.friends.FriendsService;
+import ir.naiolix.networkcore.api.friends.UnavailableFriendsService;
 import ir.naiolix.networkcore.api.grant.GrantService;
 import ir.naiolix.networkcore.api.grant.UnavailableGrantService;
 import ir.naiolix.networkcore.api.maintenance.MaintenanceService;
@@ -27,7 +29,8 @@ public record NetworkCoreServices(
     PunishmentService punishments,
     GrantService grants,
     ReportService reports,
-    MaintenanceService maintenance
+    MaintenanceService maintenance,
+    FriendsService friends
 ) {
 
     public NetworkCoreServices(NetworkService network) {
@@ -40,7 +43,8 @@ public record NetworkCoreServices(
             UnavailablePunishmentService.INSTANCE,
             UnavailableGrantService.INSTANCE,
             UnavailableReportService.INSTANCE,
-            UnavailableMaintenanceService.INSTANCE
+            UnavailableMaintenanceService.INSTANCE,
+            UnavailableFriendsService.INSTANCE
         );
     }
 
@@ -58,7 +62,8 @@ public record NetworkCoreServices(
             UnavailablePunishmentService.INSTANCE,
             UnavailableGrantService.INSTANCE,
             UnavailableReportService.INSTANCE,
-            UnavailableMaintenanceService.INSTANCE
+            UnavailableMaintenanceService.INSTANCE,
+            UnavailableFriendsService.INSTANCE
         );
     }
 
@@ -97,6 +102,10 @@ public record NetworkCoreServices(
 
         if (maintenance == null) {
             throw new IllegalArgumentException("maintenance cannot be null");
+        }
+
+        if (friends == null) {
+            throw new IllegalArgumentException("friends cannot be null");
         }
     }
 }

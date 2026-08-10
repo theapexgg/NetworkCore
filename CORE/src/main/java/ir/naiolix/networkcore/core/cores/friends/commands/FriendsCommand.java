@@ -1,12 +1,12 @@
 package ir.naiolix.networkcore.core.cores.friends.commands;
 
 import ir.naiolix.networkcore.NetworkCorePlugin;
+import ir.naiolix.networkcore.api.friends.FriendEntry;
+import ir.naiolix.networkcore.api.friends.FriendOperationResult;
+import ir.naiolix.networkcore.api.friends.FriendsService;
 import ir.naiolix.networkcore.api.player.NetworkPlayerSnapshot;
 import ir.naiolix.networkcore.core.cores.friends.message.FriendMessageService;
-import ir.naiolix.networkcore.core.cores.friends.model.FriendOperationResult;
-import ir.naiolix.networkcore.core.cores.friends.model.FriendRecord;
-import ir.naiolix.networkcore.core.cores.friends.service.FriendService;
-import ir.naiolix.networkcore.core.cores.player.PlayerCore;
+import ir.naiolix.networkcore.core.cores.friends.service.FriendsServiceImpl;
 import ir.naiolix.networkcore.core.cores.utility.UtilityCore;
 import ir.naiolix.networkcore.core.cores.utility.visibility.CommandSenderView;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
@@ -22,7 +22,6 @@ import org.bukkit.entity.Player;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,12 +35,12 @@ import java.util.UUID;
 public final class FriendsCommand extends AbstractCommand {
 
     private final NetworkCorePlugin plugin;
-    private final FriendService service;
+    private final FriendsServiceImpl service;
     private final FriendMessageService messages;
 
     public FriendsCommand(
         NetworkCorePlugin plugin,
-        FriendService service,
+        FriendsServiceImpl service,
         FriendMessageService messages
     ) {
         this.plugin = plugin;
@@ -148,52 +147,48 @@ public final class FriendsCommand extends AbstractCommand {
         );
     }
 
-    private void add(Player player, FriendService.PlayerIdentity target) {
-        this.service.repository().request(
+    private void add(Player player, FriendsService.FriendIdentity target) {
+        this.service.request(
             player.getUniqueId(),
             player.getName(),
             target.uniqueId(),
             target.name()
-        ).whenComplete((result, throwable) -> runResult(
-                player,
-                result,
-                throwable,
-                target.name()
-            ));
+        ).whenComplete((result, throwable) -> runResult(player, result, throwable, target.name()));
     }
 
-    private void accept(Player player, FriendService.PlayerIdentity target) {
-        this.service.repository().accept(player.getUniqueId(), target.uniqueId())
-            .whenComplete((result, throwable) -> runResult(
-                player,
-                result,
-                throwable,
-                target.name()
-            ));
+    private void accept(Player player, FriendsService.FriendIdentity target) {
+        this.service.accept(
+            player.getUniqueId(),
+            player.getName(),
+            target.uniqueId(),
+            target.name()
+        ).whenComplete((result, throwable) -> runResult(player, result, throwable, target.name()));
     }
 
-    private void deny(Player player, FriendService.PlayerIdentity target) {
-        this.service.repository().deny(player.getUniqueId(), target.uniqueId())
-            .whenComplete((result, throwable) -> runResult(
-                player,
-                result,
-                throwable,
-                target.name()
-            ));
+    private void deny(Player player, FriendsService.FriendIdentity target) {
+        this.service.deny(
+            player.getUniqueId(),
+            player.getName(),
+            target.uniqueId(),
+            target.name()
+        ).whenComplete((result, throwable) -> runResult(player, result, throwable, target.name()));
     }
 
-    private void remove(Player player, FriendService.PlayerIdentity target) {
-        this.service.repository().remove(player.getUniqueId(), target.uniqueId())
-            .whenComplete((result, throwable) -> runResult(
-                player,
-                result,
-                throwable,
-                target.name()
-            ));
+    private void remove(Player player, FriendsService.FriendIdentity target) {
+        this.service.remove(
+            player.getUniqueId(),
+            player.getName(),
+            target.uniqueId(),
+            target.name()
+        ).whenComplete((result, throwable) -> runResult(player, result, throwable, target.name()));
     }
 
     private void list(Player player, boolean onlineOnly) {
-        this.service.friends(player.getUniqueId()).whenComplete((friends, throwable) ->
+        var stage = onlineOnly
+            ? this.service.onlineFriends(player.getUniqueId())
+            : this.service.friends(player.getUniqueId());
+
+        stage.whenComplete((friends, throwable) ->
             this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
                 if (throwable != null) {
                     failed(player, List.of(), Failed.EXCEPTION);
@@ -202,9 +197,8 @@ public final class FriendsCommand extends AbstractCommand {
 
                 Set<UUID> online = onlineIds(player);
                 List<String> names = friends.stream()
-                    .filter(friend -> !onlineOnly
-                        || online.contains(friend.otherId(player.getUniqueId())))
-                    .map(friend -> formatFriend(player, friend, online))
+                    .filter(friend -> !onlineOnly || online.contains(friend.uniqueId()))
+                    .map(friend -> formatFriend(friend, online))
                     .toList();
 
                 if (names.isEmpty()) {
@@ -237,10 +231,7 @@ public final class FriendsCommand extends AbstractCommand {
                 }
 
                 List<String> names = pending.stream()
-                    .map(record -> VisibilityNames.visibleName(
-                        record.otherId(player.getUniqueId()),
-                        record.otherName(player.getUniqueId())
-                    ))
+                    .map(entry -> VisibilityNames.visibleName(entry.uniqueId(), entry.name()))
                     .toList();
                 this.messages.send(
                     player,
@@ -267,14 +258,10 @@ public final class FriendsCommand extends AbstractCommand {
         return ids;
     }
 
-    private String formatFriend(Player viewer, FriendRecord friend, Set<UUID> online) {
-        UUID friendId = friend.otherId(viewer.getUniqueId());
-        String status = online.contains(friendId) ? "<green>online" : "<red>offline";
-        return "<yellow>" + VisibilityNames.visibleName(
-            friendId,
-            friend.otherName(viewer.getUniqueId())
-        ) + " <dark_gray>[" + status
-            + "<dark_gray>]";
+    private String formatFriend(FriendEntry friend, Set<UUID> online) {
+        String status = online.contains(friend.uniqueId()) ? "<green>online" : "<red>offline";
+        return "<yellow>" + VisibilityNames.visibleName(friend.uniqueId(), friend.name())
+            + " <dark_gray>[" + status + "<dark_gray>]";
     }
 
     private void runResult(
@@ -349,6 +336,6 @@ public final class FriendsCommand extends AbstractCommand {
     @FunctionalInterface
     private interface TargetAction {
 
-        void run(Player viewer, FriendService.PlayerIdentity target);
+        void run(Player viewer, FriendsService.FriendIdentity target);
     }
 }

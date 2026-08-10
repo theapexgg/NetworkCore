@@ -69,7 +69,13 @@ public final class PunishmentRepository extends MongoRepository {
                 activeState(request.type()),
                 null,
                 null,
-                null
+                null,
+                request.originalDurationMs() != null
+                    ? request.originalDurationMs()
+                    : (request.expiresAt() == null
+                        ? -1L
+                        : Math.max(0L, request.expiresAt().toEpochMilli() - Instant.now().toEpochMilli())),
+                request.countsTowardLadder()
             );
             collection().replaceOne(
                 Filters.eq("_id", record.id().toString()),
@@ -254,7 +260,9 @@ public final class PunishmentRepository extends MongoRepository {
             .append("active", record.active())
             .append("revokedBy", record.revokedBy() == null ? null : record.revokedBy().toString())
             .append("revokeReason", record.revokeReason())
-            .append("revokedAt", record.revokedAt() == null ? null : record.revokedAt().toString());
+            .append("revokedAt", record.revokedAt() == null ? null : record.revokedAt().toString())
+            .append("originalDurationMs", record.originalDurationMs())
+            .append("countsTowardLadder", record.countsTowardLadder());
     }
 
     private PunishmentRecord toRecord(Document document) {
@@ -274,8 +282,35 @@ public final class PunishmentRepository extends MongoRepository {
             Boolean.TRUE.equals(document.getBoolean("active")),
             uuid(document.getString("revokedBy")),
             document.getString("revokeReason"),
-            instant(document.getString("revokedAt"))
+            instant(document.getString("revokedAt")),
+            document.get("originalDurationMs") instanceof Number number
+                ? number.longValue()
+                : null,
+            document.get("countsTowardLadder") == null
+                || Boolean.TRUE.equals(document.getBoolean("countsTowardLadder"))
         );
+    }
+
+    public CompletableFuture<Optional<PunishmentRecord>> updateExpiry(
+        String targetKey,
+        PunishmentType type,
+        Instant expiresAt
+    ) {
+        return supplyAsync(() -> {
+            Document existing = collection()
+                .find(activeFilter(targetKey, type))
+                .sort(Sorts.descending("createdAt"))
+                .first();
+            if (existing == null) {
+                return Optional.empty();
+            }
+            collection().updateOne(
+                Filters.eq("_id", existing.getString("_id")),
+                Updates.set("expiresAt", expiresAt == null ? null : expiresAt.toString())
+            );
+            existing.put("expiresAt", expiresAt == null ? null : expiresAt.toString());
+            return Optional.of(toRecord(existing));
+        });
     }
 
     private UUID uuid(String value) {

@@ -41,6 +41,14 @@ public final class NetworkCore extends Core {
         return current;
     }
 
+    public RedisBusSettings busSettings() {
+        RedisBusSettings current = this.activeSettings;
+        if (current == null) {
+            throw new IllegalStateException("Network core bus settings are not available.");
+        }
+        return current;
+    }
+
     @Override
     public CoreLoadResult load() {
         NetworkSettings networkSettings = context().configuration().networkSettings();

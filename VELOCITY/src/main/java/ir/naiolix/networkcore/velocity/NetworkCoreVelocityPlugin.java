@@ -154,7 +154,8 @@ public final class NetworkCoreVelocityPlugin {
         this.punishmentBridge = new VelocityPunishmentBridge(
             this.proxy,
             networkService,
-            this.logger
+            this.logger,
+            settings.redisBus()
         );
         this.proxy.getEventManager().register(this, this.punishmentBridge);
         this.punishmentBridge.start();

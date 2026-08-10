@@ -1,0 +1,97 @@
+plugins {
+    id 'java'
+    id 'io.freefair.lombok' version '9.5.0' apply false
+    id 'com.gradleup.shadow' version '9.6.1' apply false
+}
+
+group = 'ir.naiolix'
+version = '1.0-Beta'
+
+allprojects {
+    group = rootProject.group
+    version = rootProject.version
+
+    repositories {
+        mavenCentral()
+        maven {
+            name = 'papermc'
+            url = 'https://repo.papermc.io/repository/maven-public/'
+        }
+        maven {
+            name = 'j4c0b3y'
+            url = 'https://repo.j4c0b3y.net/public/'
+        }
+    }
+}
+
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'io.freefair.lombok'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 21
+        options.compilerArgs.addAll([
+            '-Xlint:deprecation',
+            '-Xlint:unchecked',
+            '-Xlint:cast'
+        ])
+    }
+}
+
+tasks.register('archiveJars') {
+    dependsOn ':API:jar'
+    dependsOn ':CORE:shadowJar'
+    dependsOn ':VELOCITY:shadowJar'
+
+    doLast {
+        File archiveDirectory = file("${rootDir}/Archive")
+        archiveDirectory.mkdirs()
+        archiveDirectory.listFiles()
+            .findAll { File file ->
+                file.name.startsWith('NetworkCore') && file.name.endsWith('.jar')
+            }
+            .each { File file -> file.delete() }
+
+        copy {
+            from project(':API').tasks.named('jar').get().archiveFile
+            into archiveDirectory
+            rename { "NetworkCore-API-${project.version}.jar" }
+        }
+
+        copy {
+            from project(':CORE').tasks.named('shadowJar').get().archiveFile
+            into archiveDirectory
+            rename { "NetworkCore-${project.version}.jar" }
+        }
+
+        copy {
+            from project(':VELOCITY').tasks.named('shadowJar').get().archiveFile
+            into archiveDirectory
+            rename { "NetworkCore-Velocity-${project.version}.jar" }
+        }
+
+        List<File> jars = archiveDirectory.listFiles()
+            .findAll { File file -> file.name.endsWith('.jar') }
+
+        if (jars.size() != 3) {
+            throw new GradleException('Archive must contain exactly three NetworkCore jars.')
+        }
+
+        jars.each { File jar ->
+            if (jar.length() < 1024L) {
+                throw new GradleException("Archive jar is smaller than 1KB: ${jar.name}")
+            }
+        }
+    }
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('archiveJars')
+}

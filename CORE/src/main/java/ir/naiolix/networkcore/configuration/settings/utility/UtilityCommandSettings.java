@@ -1,0 +1,104 @@
+package ir.naiolix.networkcore.configuration.settings.utility;
+
+import java.util.Objects;
+
+public record UtilityCommandSettings(
+    UtilityCommandState fly,
+    UtilityCommandState god,
+    UtilityCommandState heal,
+    UtilityCommandState feed,
+    UtilityCommandState gamemode,
+    UtilityCommandState gmc,
+    UtilityCommandState gms,
+    UtilityCommandState gma,
+    UtilityCommandState gmsp,
+    UtilityCommandState speed,
+    UtilityCommandState flySpeed,
+    UtilityCommandState walkSpeed,
+    UtilityCommandState workbench,
+    UtilityCommandState enderchest,
+    UtilityCommandState hat,
+    UtilityCommandState clearInventory,
+    UtilityCommandState repair,
+    UtilityCommandState teleport,
+    UtilityCommandState teleportHere,
+    UtilityCommandState top,
+    UtilityCommandState day,
+    UtilityCommandState night,
+    UtilityCommandState time,
+    UtilityCommandState weather,
+    UtilityCommandState spawn,
+    UtilityCommandState setSpawn,
+    UtilityCommandState back,
+    UtilityCommandState near,
+    UtilityCommandState whois,
+    UtilityCommandState list,
+    UtilityCommandState afk,
+    UtilityCommandState suicide,
+    UtilityCommandState personalTime,
+    UtilityCommandState personalWeather,
+    UtilityCommandState realName,
+    UtilityCommandState nick,
+    UtilityCommandState nickOff,
+    UtilityCommandState invsee,
+    UtilityCommandState vanish,
+    UtilityCommandState disguise,
+    UtilityCommandState extinguish,
+    UtilityCommandState burn,
+    UtilityCommandState give,
+    UtilityCommandState item,
+    UtilityCommandState more,
+    UtilityCommandState enchant,
+    UtilityCommandState exp
+) {
+
+    public UtilityCommandSettings {
+        Objects.requireNonNull(fly, "fly");
+        Objects.requireNonNull(god, "god");
+        Objects.requireNonNull(heal, "heal");
+        Objects.requireNonNull(feed, "feed");
+        Objects.requireNonNull(gamemode, "gamemode");
+        Objects.requireNonNull(gmc, "gmc");
+        Objects.requireNonNull(gms, "gms");
+        Objects.requireNonNull(gma, "gma");
+        Objects.requireNonNull(gmsp, "gmsp");
+        Objects.requireNonNull(speed, "speed");
+        Objects.requireNonNull(flySpeed, "flySpeed");
+        Objects.requireNonNull(walkSpeed, "walkSpeed");
+        Objects.requireNonNull(workbench, "workbench");
+        Objects.requireNonNull(enderchest, "enderchest");
+        Objects.requireNonNull(hat, "hat");
+        Objects.requireNonNull(clearInventory, "clearInventory");
+        Objects.requireNonNull(repair, "repair");
+        Objects.requireNonNull(teleport, "teleport");
+        Objects.requireNonNull(teleportHere, "teleportHere");
+        Objects.requireNonNull(top, "top");
+        Objects.requireNonNull(day, "day");
+        Objects.requireNonNull(night, "night");
+        Objects.requireNonNull(time, "time");
+        Objects.requireNonNull(weather, "weather");
+        Objects.requireNonNull(spawn, "spawn");
+        Objects.requireNonNull(setSpawn, "setSpawn");
+        Objects.requireNonNull(back, "back");
+        Objects.requireNonNull(near, "near");
+        Objects.requireNonNull(whois, "whois");
+        Objects.requireNonNull(list, "list");
+        Objects.requireNonNull(afk, "afk");
+        Objects.requireNonNull(suicide, "suicide");
+        Objects.requireNonNull(personalTime, "personalTime");
+        Objects.requireNonNull(personalWeather, "personalWeather");
+        Objects.requireNonNull(realName, "realName");
+        Objects.requireNonNull(nick, "nick");
+        Objects.requireNonNull(nickOff, "nickOff");
+        Objects.requireNonNull(invsee, "invsee");
+        Objects.requireNonNull(vanish, "vanish");
+        Objects.requireNonNull(disguise, "disguise");
+        Objects.requireNonNull(extinguish, "extinguish");
+        Objects.requireNonNull(burn, "burn");
+        Objects.requireNonNull(give, "give");
+        Objects.requireNonNull(item, "item");
+        Objects.requireNonNull(more, "more");
+        Objects.requireNonNull(enchant, "enchant");
+        Objects.requireNonNull(exp, "exp");
+    }
+}

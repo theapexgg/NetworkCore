@@ -1,0 +1,31 @@
+plugins {
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    implementation project(':API')
+    implementation project(':COMMON')
+
+    compileOnly 'com.velocitypowered:velocity-api:3.4.0-SNAPSHOT'
+    annotationProcessor 'com.velocitypowered:velocity-api:3.4.0-SNAPSHOT'
+    compileOnly 'net.luckperms:api:5.5'
+
+    implementation 'net.j4c0b3y:ConfigAPI-core:1.2.9'
+}
+
+tasks.named('shadowJar') {
+    archiveBaseName = 'NetworkCore-Velocity'
+    archiveClassifier = ''
+
+    relocate 'com.google.gson', 'ir.naiolix.networkcore.libs.gson'
+    relocate 'io.lettuce', 'ir.naiolix.networkcore.libs.lettuce'
+    relocate 'io.netty', 'ir.naiolix.networkcore.libs.netty'
+    relocate 'reactor', 'ir.naiolix.networkcore.libs.reactor'
+    relocate 'org.reactivestreams', 'ir.naiolix.networkcore.libs.reactivestreams'
+    relocate 'net.j4c0b3y', 'ir.naiolix.networkcore.libs.configapi'
+    relocate 'dev.dejvokep.boostedyaml', 'ir.naiolix.networkcore.libs.boostedyaml'
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('shadowJar')
+}

@@ -1,0 +1,69 @@
+package ir.naiolix.networkcore.core.cores.admin;
+
+import ir.naiolix.networkcore.core.base.Core;
+import ir.naiolix.networkcore.core.context.CoreContext;
+import ir.naiolix.networkcore.core.cores.admin.commands.CoreAdminCommand;
+import ir.naiolix.networkcore.core.cores.admin.commands.NetworkAdminCommand;
+import ir.naiolix.networkcore.core.cores.admin.commands.NetworkSendAllCommand;
+import ir.naiolix.networkcore.core.cores.admin.commands.NetworkSendCommand;
+import ir.naiolix.networkcore.core.cores.admin.service.NetworkBroadcastService;
+import ir.naiolix.networkcore.configuration.files.NetworkFile;
+import ir.naiolix.networkcore.core.cores.network.NetworkCore;
+import ir.naiolix.networkcore.core.result.CoreLoadResult;
+import ir.naiolix.networkcore.core.result.CoreReloadResult;
+import ir.naiolix.networkcore.core.result.CoreShutdownResult;
+
+import java.util.List;
+
+public final class NetworkAdminCore extends Core {
+
+    private NetworkBroadcastService broadcasts;
+
+    public NetworkAdminCore(CoreContext context) {
+        super("admin", context);
+    }
+
+    @Override
+    public CoreLoadResult load() {
+        this.broadcasts = new NetworkBroadcastService(
+            context().plugin(),
+            NetworkCore.getInstance().service()
+        );
+        this.broadcasts.start();
+        context().commands().register(
+            new NetworkAdminCommand(
+                context().plugin(),
+                NetworkCore.getInstance().service(),
+                this.broadcasts
+            ),
+            List.of()
+        );
+        context().commands().register(
+            new NetworkSendCommand(NetworkCore.getInstance().service()),
+            NetworkFile.COMMANDS.SEND_ALIASES,
+            NetworkFile.COMMANDS.SEND_PERMISSION
+        );
+        context().commands().register(
+            new NetworkSendAllCommand(NetworkCore.getInstance().service()),
+            NetworkFile.COMMANDS.SENDALL_ALIASES,
+            NetworkFile.COMMANDS.SENDALL_PERMISSION
+        );
+        context().commands().register(new CoreAdminCommand(context().plugin()), List.of());
+        return CoreLoadResult.success(name());
+    }
+
+    @Override
+    public CoreReloadResult reload() {
+        return CoreReloadResult.success(name());
+    }
+
+    @Override
+    public CoreShutdownResult shutdown() {
+        if (this.broadcasts != null) {
+            this.broadcasts.stop();
+            this.broadcasts = null;
+        }
+
+        return CoreShutdownResult.success(name());
+    }
+}

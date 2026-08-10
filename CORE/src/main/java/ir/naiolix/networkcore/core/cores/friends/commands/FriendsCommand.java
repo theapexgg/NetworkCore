@@ -1,0 +1,354 @@
+package ir.naiolix.networkcore.core.cores.friends.commands;
+
+import ir.naiolix.networkcore.NetworkCorePlugin;
+import ir.naiolix.networkcore.api.player.NetworkPlayerSnapshot;
+import ir.naiolix.networkcore.core.cores.friends.message.FriendMessageService;
+import ir.naiolix.networkcore.core.cores.friends.model.FriendOperationResult;
+import ir.naiolix.networkcore.core.cores.friends.model.FriendRecord;
+import ir.naiolix.networkcore.core.cores.friends.service.FriendService;
+import ir.naiolix.networkcore.core.cores.player.PlayerCore;
+import ir.naiolix.networkcore.core.cores.utility.UtilityCore;
+import ir.naiolix.networkcore.core.cores.utility.visibility.CommandSenderView;
+import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
+import ir.naiolix.networkcore.libraries.command.AbstractCommand;
+import ir.naiolix.networkcore.libraries.command.Failed;
+import ir.naiolix.networkcore.libraries.command.SenderType;
+import ir.naiolix.networkcore.libraries.command.annotation.CommandSpec;
+import ir.naiolix.networkcore.libraries.command.suggestion.Suggests;
+import ir.naiolix.networkcore.libraries.command.suggestion.SuggestsBuilder;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+@CommandSpec(
+    name = "friends",
+    aliases = {"friend", "f"},
+    permission = "",
+    description = "Manage network friends.",
+    senderTypes = {SenderType.PLAYER}
+)
+public final class FriendsCommand extends AbstractCommand {
+
+    private final NetworkCorePlugin plugin;
+    private final FriendService service;
+    private final FriendMessageService messages;
+
+    public FriendsCommand(
+        NetworkCorePlugin plugin,
+        FriendService service,
+        FriendMessageService messages
+    ) {
+        this.plugin = plugin;
+        this.service = service;
+        this.messages = messages;
+    }
+
+    @Override
+    public Suggests getSuggests(CommandSender sender, List<String> arguments) {
+        SuggestsBuilder builder = SuggestsBuilder.builder()
+            .addSuggest(1, "add")
+            .addSuggest(1, "accept")
+            .addSuggest(1, "deny")
+            .addSuggest(1, "remove")
+            .addSuggest(1, "delete")
+            .addSuggest(1, "list")
+            .addSuggest(1, "online")
+            .addSuggest(1, "requests")
+            .addSuggest(1, "help");
+
+        if (arguments.size() >= 2) {
+            VisibilityNames.suggestNetwork(
+                sender,
+                this.service.onlinePlayers(),
+                false
+            ).forEach(name -> builder.addSuggest(2, name));
+        }
+
+        return builder.build();
+    }
+
+    @Override
+    public void execute(CommandSender sender, List<String> arguments) {
+        Player player = (Player) sender;
+
+        if (arguments.isEmpty()) {
+            sendHelp(sender);
+            return;
+        }
+
+        String sub = arguments.get(0).toLowerCase(java.util.Locale.ROOT);
+
+        switch (sub) {
+            case "add" -> requireTarget(player, arguments, this::add);
+            case "accept" -> requireTarget(player, arguments, this::accept);
+            case "deny" -> requireTarget(player, arguments, this::deny);
+            case "remove", "delete", "del" -> requireTarget(player, arguments, this::remove);
+            case "list" -> list(player, false);
+            case "online" -> list(player, true);
+            case "requests" -> requests(player);
+            case "help" -> sendHelp(sender);
+            default -> sendHelp(sender);
+        }
+    }
+
+    @Override
+    public void failed(CommandSender sender, List<String> arguments, Failed failed) {
+        switch (failed) {
+            case SENDER_NOT_SUPPORTED -> this.messages.send(
+                sender,
+                "<red>This command is only available in-game."
+            );
+            case NO_PERMISSION -> this.messages.send(
+                sender,
+                "<red>You do not have access to that command."
+            );
+            case PLAYER_NOT_FOUND -> this.messages.send(
+                sender,
+                "<red>That player could not be found."
+            );
+            case INVALID_ARGUMENT -> sendHelp(sender);
+            case EXCEPTION -> this.messages.send(
+                sender,
+                "<red>NetworkCore could not update friends."
+            );
+        }
+    }
+
+    @Override
+    public void help(CommandSender sender) {
+        sendHelp(sender);
+    }
+
+    private void requireTarget(
+        Player viewer,
+        List<String> arguments,
+        TargetAction action
+    ) {
+        if (arguments.size() < 2) {
+            sendUsage(viewer, arguments.isEmpty() ? "add" : arguments.get(0));
+            return;
+        }
+
+        String targetName = VisibilityNames.lookupName(arguments.get(1));
+        this.service.resolve(targetName).whenComplete((target, throwable) ->
+            this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+                if (throwable != null || target.isEmpty()) {
+                    failed(viewer, arguments, Failed.PLAYER_NOT_FOUND);
+                    return;
+                }
+
+                action.run(viewer, target.get());
+            })
+        );
+    }
+
+    private void add(Player player, FriendService.PlayerIdentity target) {
+        this.service.repository().request(
+            player.getUniqueId(),
+            player.getName(),
+            target.uniqueId(),
+            target.name()
+        ).whenComplete((result, throwable) -> runResult(
+                player,
+                result,
+                throwable,
+                target.name()
+            ));
+    }
+
+    private void accept(Player player, FriendService.PlayerIdentity target) {
+        this.service.repository().accept(player.getUniqueId(), target.uniqueId())
+            .whenComplete((result, throwable) -> runResult(
+                player,
+                result,
+                throwable,
+                target.name()
+            ));
+    }
+
+    private void deny(Player player, FriendService.PlayerIdentity target) {
+        this.service.repository().deny(player.getUniqueId(), target.uniqueId())
+            .whenComplete((result, throwable) -> runResult(
+                player,
+                result,
+                throwable,
+                target.name()
+            ));
+    }
+
+    private void remove(Player player, FriendService.PlayerIdentity target) {
+        this.service.repository().remove(player.getUniqueId(), target.uniqueId())
+            .whenComplete((result, throwable) -> runResult(
+                player,
+                result,
+                throwable,
+                target.name()
+            ));
+    }
+
+    private void list(Player player, boolean onlineOnly) {
+        this.service.friends(player.getUniqueId()).whenComplete((friends, throwable) ->
+            this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+                if (throwable != null) {
+                    failed(player, List.of(), Failed.EXCEPTION);
+                    return;
+                }
+
+                Set<UUID> online = onlineIds(player);
+                List<String> names = friends.stream()
+                    .filter(friend -> !onlineOnly
+                        || online.contains(friend.otherId(player.getUniqueId())))
+                    .map(friend -> formatFriend(player, friend, online))
+                    .toList();
+
+                if (names.isEmpty()) {
+                    this.messages.send(player, onlineOnly
+                        ? "<gray>No friends are online."
+                        : "<gray>Your friend list is empty.");
+                    return;
+                }
+
+                this.messages.send(player, onlineOnly
+                    ? "<yellow>Online friends <dark_gray>› <gray>{friends}"
+                    : "<yellow>Friends <dark_gray>› <gray>{friends}",
+                    Map.of("friends", String.join("<dark_gray>, <gray>", names))
+                );
+            })
+        );
+    }
+
+    private void requests(Player player) {
+        this.service.pending(player.getUniqueId()).whenComplete((pending, throwable) ->
+            this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+                if (throwable != null) {
+                    failed(player, List.of(), Failed.EXCEPTION);
+                    return;
+                }
+
+                if (pending.isEmpty()) {
+                    this.messages.send(player, "<gray>You have no pending friend requests.");
+                    return;
+                }
+
+                List<String> names = pending.stream()
+                    .map(record -> VisibilityNames.visibleName(
+                        record.otherId(player.getUniqueId()),
+                        record.otherName(player.getUniqueId())
+                    ))
+                    .toList();
+                this.messages.send(
+                    player,
+                    "<yellow>Requests <dark_gray>› <gray>{players}",
+                    Map.of("players", String.join("<dark_gray>, <gray>", names))
+                );
+            })
+        );
+    }
+
+    private Set<UUID> onlineIds(Player viewer) {
+        Set<UUID> ids = new HashSet<>();
+        UtilityCore core = UtilityCore.current();
+
+        for (NetworkPlayerSnapshot snapshot : this.service.onlinePlayers()) {
+            boolean visible = core == null || core.visibility() == null
+                || core.visibility().canSee(new CommandSenderView(viewer), snapshot.uniqueId());
+
+            if (visible) {
+                ids.add(snapshot.uniqueId());
+            }
+        }
+
+        return ids;
+    }
+
+    private String formatFriend(Player viewer, FriendRecord friend, Set<UUID> online) {
+        UUID friendId = friend.otherId(viewer.getUniqueId());
+        String status = online.contains(friendId) ? "<green>online" : "<red>offline";
+        return "<yellow>" + VisibilityNames.visibleName(
+            friendId,
+            friend.otherName(viewer.getUniqueId())
+        ) + " <dark_gray>[" + status
+            + "<dark_gray>]";
+    }
+
+    private void runResult(
+        Player player,
+        FriendOperationResult result,
+        Throwable throwable,
+        String targetName
+    ) {
+        this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+            if (throwable != null) {
+                failed(player, List.of(), Failed.EXCEPTION);
+                return;
+            }
+
+            this.messages.send(player, message(result), Map.of("player", targetName));
+        });
+    }
+
+    private String message(FriendOperationResult result) {
+        return switch (result) {
+            case SENT -> "<gray>Friend request sent to <yellow>{player}</yellow><gray>.";
+            case ACCEPTED -> "<gray>You are now friends with <yellow>{player}</yellow><gray>.";
+            case DENIED -> "<gray>Denied friend request from <yellow>{player}</yellow><gray>.";
+            case REMOVED -> "<gray>Removed <yellow>{player}</yellow><gray> from friends.";
+            case ALREADY_FRIENDS -> "<yellow>{player}</yellow><gray> is already your friend.";
+            case ALREADY_REQUESTED -> "<gray>You already sent "
+                + "<yellow>{player}</yellow><gray> a request.";
+            case NO_REQUEST -> "<red>No pending request from that player.";
+            case NOT_FRIENDS -> "<red>That player is not in your friends list.";
+            case SELF -> "<red>You cannot add yourself.";
+            case FAILED -> "<red>NetworkCore could not update friends.";
+        };
+    }
+
+    private void sendHelp(CommandSender sender) {
+        this.messages.send(
+            sender,
+            "<gold>Friends</gold> <gray>›</gray> <dark_gray>Network friends</dark_gray>"
+        );
+        this.messages.send(sender, helpLine("/friends add <player>", "send request"));
+        this.messages.send(sender, helpLine("/friends accept <player>", "accept request"));
+        this.messages.send(sender, helpLine("/friends deny <player>", "deny request"));
+        this.messages.send(sender, helpLine("/friends remove <player>", "remove friend"));
+        this.messages.send(sender, helpLine("/friends list", "all friends"));
+        this.messages.send(sender, helpLine("/friends online", "online friends"));
+        this.messages.send(sender, helpLine("/friends requests", "pending requests"));
+    }
+
+    private String helpLine(String command, String description) {
+        return "<gray>•</gray> <yellow>" + command + "</yellow> "
+            + "<dark_gray>—</dark_gray> <gray>" + description;
+    }
+
+    private void sendUsage(CommandSender sender, String subcommand) {
+        String sub = subcommand == null ? "" : subcommand.toLowerCase(java.util.Locale.ROOT);
+        String usage = switch (sub) {
+            case "add" -> "/friends add <player>";
+            case "accept" -> "/friends accept <player>";
+            case "deny" -> "/friends deny <player>";
+            case "remove", "delete", "del" -> "/friends remove <player>";
+            case "list" -> "/friends list";
+            case "online" -> "/friends online";
+            case "requests" -> "/friends requests";
+            default -> "/friends";
+        };
+        this.messages.send(
+            sender,
+            "<gray>Usage <dark_gray>›</dark_gray> <yellow>" + usage + "</yellow>"
+        );
+    }
+
+    @FunctionalInterface
+    private interface TargetAction {
+
+        void run(Player viewer, FriendService.PlayerIdentity target);
+    }
+}

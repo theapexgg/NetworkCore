@@ -1,0 +1,6 @@
+rootProject.name = 'NetworkCore'
+
+include 'API'
+include 'COMMON'
+include 'CORE'
+include 'VELOCITY'

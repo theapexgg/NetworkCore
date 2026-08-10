@@ -1,0 +1,61 @@
+package ir.naiolix.networkcore.core.cores.messaging.message;
+
+import ir.naiolix.networkcore.configuration.ConfigurationManager;
+import ir.naiolix.networkcore.util.text.PlaceholderBridge;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+
+import java.util.Map;
+
+public final class MessagingMessageService {
+
+    private final ConfigurationManager configuration;
+    private final MiniMessage miniMessage;
+
+    public MessagingMessageService(ConfigurationManager configuration) {
+        this.configuration = configuration;
+        this.miniMessage = MiniMessage.miniMessage();
+    }
+
+    public void send(CommandSender sender, String template) {
+        send(sender, template, Map.of());
+    }
+
+    public void send(CommandSender sender, String template, Map<String, String> replacements) {
+        Component prefix = this.configuration.globalSettings().theme().prefix();
+        Component message = this.miniMessage.deserialize(apply(sender, template, replacements));
+
+        sender.sendMessage(prefix.append(Component.space()).append(message));
+    }
+
+    public Component render(String template, Map<String, String> replacements) {
+        return this.miniMessage.deserialize(apply(null, template, replacements));
+    }
+
+    public String userText(String value) {
+        String normalized = value == null ? "" : value.trim();
+        return normalized
+            .replace("\\", "\\\\")
+            .replace("<", "\\<");
+    }
+
+    private String apply(
+        CommandSender sender,
+        String template,
+        Map<String, String> replacements
+    ) {
+        String result = template;
+
+        for (Map.Entry<String, String> entry : replacements.entrySet()) {
+            result = result.replace("{" + entry.getKey() + "}", entry.getValue());
+        }
+
+        if (sender instanceof Player player) {
+            return PlaceholderBridge.apply(player, result);
+        }
+
+        return result;
+    }
+}

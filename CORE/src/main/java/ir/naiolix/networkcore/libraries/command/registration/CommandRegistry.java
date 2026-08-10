@@ -1,0 +1,65 @@
+package ir.naiolix.networkcore.libraries.command.registration;
+
+import ir.naiolix.networkcore.NetworkCorePlugin;
+import ir.naiolix.networkcore.libraries.command.AbstractCommand;
+import ir.naiolix.networkcore.libraries.command.permission.CommandPermissionService;
+import ir.naiolix.networkcore.logger.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.command.CommandMap;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public final class CommandRegistry {
+
+    private final NetworkCorePlugin plugin;
+    private final CommandPermissionService permissions;
+    private final Logger logger;
+    private final List<DynamicBukkitCommand> registered;
+
+    public CommandRegistry(
+        NetworkCorePlugin plugin,
+        CommandPermissionService permissions,
+        Logger logger
+    ) {
+        this.plugin = plugin;
+        this.permissions = permissions;
+        this.logger = logger;
+        this.registered = new ArrayList<>();
+    }
+
+    public void register(AbstractCommand command, List<String> configuredAliases) {
+        register(command, configuredAliases, command.metadata().permission());
+    }
+
+    public void register(
+        AbstractCommand command,
+        List<String> configuredAliases,
+        String configuredPermission
+    ) {
+        CommandMap commandMap = Bukkit.getCommandMap();
+        List<String> aliases = configuredAliases.isEmpty()
+            ? command.metadata().aliases()
+            : List.copyOf(configuredAliases);
+        DynamicBukkitCommand dynamic = new DynamicBukkitCommand(
+            command,
+            aliases,
+            configuredPermission,
+            this.permissions,
+            this.logger
+        );
+
+        commandMap.register(this.plugin.getName().toLowerCase(), dynamic);
+        this.registered.add(dynamic);
+    }
+
+    public void unregisterAll() {
+        CommandMap commandMap = Bukkit.getCommandMap();
+
+        for (DynamicBukkitCommand command : this.registered) {
+            command.unregister(commandMap);
+        }
+
+        this.registered.clear();
+    }
+}

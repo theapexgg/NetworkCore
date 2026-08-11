@@ -10,6 +10,8 @@ import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.common.payload.VisibilityUpdatePayload;
+import ir.naiolix.networkcore.core.cores.player.PlayerCore;
+import ir.naiolix.networkcore.core.cores.player.service.PlayerPresenceService;
 import ir.naiolix.networkcore.core.cores.utility.visibility.disguise.DisguiseRankMeta;
 import ir.naiolix.networkcore.core.cores.utility.visibility.disguise.DisguiseRankProvider;
 import ir.naiolix.networkcore.core.cores.utility.visibility.repository.VisibilityRepository;
@@ -182,6 +184,7 @@ public final class VisibilityService {
         applyLocal(player);
         persist(next);
         publish(next);
+        syncPublicPresence(player, vanished);
 
         if (!silent) {
             player.setMetadata(
@@ -287,11 +290,48 @@ public final class VisibilityService {
 
         if (isVanished(joiner.getUniqueId())) {
             applyLocal(joiner);
+            syncPublicPresence(joiner, true);
         }
     }
 
     public void removeLocal(Player player) {
         player.removeMetadata("networkcore-vanished", this.plugin);
+    }
+
+    private void syncPublicPresence(Player player, boolean vanished) {
+        PlayerPresenceService presence = presenceService();
+
+        if (presence == null) {
+            return;
+        }
+
+        Instant when = Instant.now();
+        String serverId = this.network.localServer().nodeId();
+
+        if (vanished) {
+            presence.hideFromPublicPresence(
+                player.getUniqueId(),
+                player.getName(),
+                serverId,
+                when
+            );
+            return;
+        }
+
+        presence.showPublicPresence(
+            player.getUniqueId(),
+            player.getName(),
+            serverId,
+            when
+        );
+    }
+
+    private PlayerPresenceService presenceService() {
+        try {
+            return PlayerCore.getInstance().presence();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private void put(VisibilityState state) {
@@ -403,6 +443,17 @@ public final class VisibilityService {
             Instant.ofEpochMilli(payload.timestamp())
         );
         put(state);
+        if (state.vanished()) {
+            PlayerPresenceService presence = presenceService();
+            if (presence != null) {
+                presence.ensurePubliclyOffline(
+                    playerId,
+                    payload.playerName(),
+                    Instant.ofEpochMilli(payload.timestamp())
+                );
+            }
+        }
+
         Player local = Bukkit.getPlayer(playerId);
 
         if (local == null) {

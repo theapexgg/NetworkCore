@@ -71,6 +71,7 @@ public final class NetworkAdminCommand extends AbstractCommand {
                 "alert",
                 "diagnostics",
                 "players",
+                "import-apex",
                 "reload",
                 "help"
             ));
@@ -89,6 +90,9 @@ public final class NetworkAdminCommand extends AbstractCommand {
 
         if (arguments.size() == 2 && action.equals("sendall")) {
             suggestServers(builder, 2);
+        }
+        if (arguments.size() == 2 && action.equals("import-apex")) {
+            builder.addSuggests(2, List.of("apexcore", "confirm"));
         }
 
         return builder.build();
@@ -112,6 +116,7 @@ public final class NetworkAdminCommand extends AbstractCommand {
             case "sendall" -> handleSendAll(sender, arguments);
             case "diagnostics" -> sendDiagnostics(sender);
             case "players" -> sendPlayers(sender);
+            case "import-apex" -> handleImportApex(sender, arguments);
             case "reload" -> handleReload(sender);
             case "help" -> help(sender);
             default -> failed(sender, arguments, Failed.INVALID_ARGUMENT);
@@ -127,7 +132,7 @@ public final class NetworkAdminCommand extends AbstractCommand {
     @Override
     public void help(CommandSender sender) {
         send(sender, "<gray>Use <yellow>/network <action></yellow>."
-            + " <dark_gray>Actions: status, info, send, broadcast, reload.</dark_gray>");
+            + " <dark_gray>Actions: status, info, send, broadcast, import-apex, reload.</dark_gray>");
     }
 
     private void sendStatus(CommandSender sender) {
@@ -267,6 +272,53 @@ public final class NetworkAdminCommand extends AbstractCommand {
             + "</yellow>.</gray>");
     }
 
+    private void handleImportApex(CommandSender sender, List<String> arguments) {
+        if (!sender.hasPermission("networkcore.network.import")) {
+            send(sender, "<red>You do not have permission to import Apex players.</red>");
+            return;
+        }
+
+        String database = this.plugin.configuration().playerSettings()
+            .progression()
+            .apexImportDatabase();
+        boolean confirmed = false;
+        if (arguments.size() >= 2) {
+            String second = arguments.get(1).trim();
+            if (second.equalsIgnoreCase("confirm")) {
+                confirmed = true;
+            } else {
+                database = second;
+                confirmed = arguments.size() >= 3
+                    && arguments.get(2).equalsIgnoreCase("confirm");
+            }
+        }
+
+        if (!confirmed) {
+            send(sender, "<gray>This imports Apex <yellow>" + safe(database)
+                + ".players</yellow> into NetworkCore (presence + profileXp).</gray>");
+            send(sender, "<gray>Run <yellow>/network import-apex "
+                + safe(database) + " confirm</yellow> to proceed.</gray>");
+            return;
+        }
+
+        send(sender, "<gray>Importing Apex players from <yellow>"
+            + safe(database) + "</yellow>...</gray>");
+        PlayerCore.getInstance().imports().importAll(database).whenComplete((result, error) -> {
+            this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+                if (error != null) {
+                    send(sender, "<red>Import failed: "
+                        + safe(error.getMessage()) + "</red>");
+                    return;
+                }
+                send(sender, "<gray>Import complete from <yellow>"
+                    + safe(result.sourceDatabase()) + "</yellow>: "
+                    + "<white>" + result.imported() + "</white> imported, "
+                    + "<white>" + result.failed() + "</white> failed, "
+                    + "<white>" + result.scanned() + "</white> scanned.</gray>");
+            });
+        });
+    }
+
     private void handleReload(CommandSender sender) {
         this.plugin.reload();
         send(sender, "<gray>Safe configuration reloaded.</gray>");
@@ -369,6 +421,7 @@ public final class NetworkAdminCommand extends AbstractCommand {
             case "sendall" -> "<gray>Use <yellow>/network sendall <server></yellow>.";
             case "broadcast" -> "<gray>Use <yellow>/network broadcast <message></yellow>.";
             case "alert" -> "<gray>Use <yellow>/network alert <message></yellow>.";
+            case "import-apex" -> "<gray>Use <yellow>/network import-apex [database] confirm</yellow>.";
             case "reload" -> "<gray>Use <yellow>/network reload</yellow>.";
             case "players" -> "<gray>Use <yellow>/network players</yellow>.";
             case "diagnostics" -> "<gray>Use <yellow>/network diagnostics</yellow>.";

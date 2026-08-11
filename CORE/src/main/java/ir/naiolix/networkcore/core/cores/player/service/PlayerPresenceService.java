@@ -15,6 +15,7 @@ import ir.naiolix.networkcore.configuration.settings.player.PlayerSettings;
 import ir.naiolix.networkcore.core.cores.player.cache.PlayerPresenceCache;
 import ir.naiolix.networkcore.core.cores.player.repository.PlayerActivityRepository;
 import ir.naiolix.networkcore.core.cores.player.server.ServerRegistry;
+import ir.naiolix.networkcore.core.cores.utility.UtilityCore;
 import ir.naiolix.networkcore.logger.Logger;
 import org.bukkit.entity.Player;
 
@@ -88,6 +89,18 @@ public final class PlayerPresenceService {
         this.cache.prune(this.settings.get().network().playerCacheTtl());
     }
 
+    public void hideFromPublicPresence(UUID uniqueId, String name, String serverId, Instant when) {
+        this.repository.hideFromPublicPresence(uniqueId, name, serverId, when);
+    }
+
+    public void ensurePubliclyOffline(UUID uniqueId, String name, Instant when) {
+        this.repository.ensurePubliclyOffline(uniqueId, name, when);
+    }
+
+    public void showPublicPresence(UUID uniqueId, String name, String serverId, Instant when) {
+        this.repository.recordOnline(uniqueId, name, serverId, when);
+    }
+
     private void publishPresence(Player player, PayloadKind kind) {
         PlayerPresencePayload payload = new PlayerPresencePayload(
             kind,
@@ -133,19 +146,29 @@ public final class PlayerPresenceService {
     private void applyPresence(PlayerPresencePayload payload) {
         UUID uniqueId = UUID.fromString(payload.playerId());
         Instant when = Instant.ofEpochMilli(payload.timestamp());
+        boolean vanished = isVanished(uniqueId);
 
         if (payload.kind() == PayloadKind.PLAYER_OFFLINE) {
             this.cache.offline(uniqueId, payload.playerName(), payload.serverId(), when);
-            this.repository.recordOffline(
-                uniqueId,
-                payload.playerName(),
-                payload.serverId(),
-                when
-            );
+            // Vanished players were already marked publicly offline at vanish time;
+            // do not refresh lastKnownServer to their hidden location on quit.
+            if (!vanished) {
+                this.repository.recordOffline(
+                    uniqueId,
+                    payload.playerName(),
+                    payload.serverId(),
+                    when
+                );
+            }
             return;
         }
 
         this.cache.online(uniqueId, payload.playerName(), payload.serverId(), when);
+
+        if (vanished) {
+            this.repository.ensurePubliclyOffline(uniqueId, payload.playerName(), when);
+            return;
+        }
 
         if (payload.kind() == PayloadKind.PLAYER_ONLINE) {
             this.repository.recordOnline(uniqueId, payload.playerName(), payload.serverId(), when);
@@ -158,6 +181,13 @@ public final class PlayerPresenceService {
             payload.serverId(),
             when
         );
+    }
+
+    private boolean isVanished(UUID uniqueId) {
+        UtilityCore core = UtilityCore.current();
+        return core != null
+            && core.visibility() != null
+            && core.visibility().isVanished(uniqueId);
     }
 
     private void applyHeartbeat(ServerHeartbeatPayload payload) {

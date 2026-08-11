@@ -62,6 +62,16 @@ public final class DatabaseManager {
         return current.getCollection(name);
     }
 
+    public MongoDatabase database(String name) {
+        MongoClient currentClient = this.client;
+
+        if (currentClient == null) {
+            throw new IllegalStateException("MongoDB has not been initialized.");
+        }
+
+        return currentClient.getDatabase(name);
+    }
+
     public DatabaseState state() {
         return this.state.get();
     }

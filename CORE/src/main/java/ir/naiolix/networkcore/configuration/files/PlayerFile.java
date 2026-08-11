@@ -35,6 +35,36 @@ public final class PlayerFile extends StaticConfig {
         public static int PLAYER_CACHE_TTL_MS = 90000;
     }
 
+    public static class PROGRESSION {
+        public static int XP_PER_LEVEL_1_50 = 600;
+        public static int XP_PER_LEVEL_50_100 = 600;
+        public static int XP_PER_LEVEL_100_PLUS = 12000;
+        public static int XP_PER_LEVEL_100_PLUS_GROWTH_EVERY = 10;
+        public static int XP_PER_LEVEL_100_PLUS_GROWTH = 2000;
+        public static int XP_PER_LEVEL_CENTURY_BONUS = 5000;
+        public static double PROFILE_XP_SCALE_AT_100_PLUS = 0.25D;
+        public static boolean PROFILE_XP_PASSIVE_DISABLED_AT_100_PLUS = true;
+        public static String APEX_IMPORT_DATABASE = "apexcore";
+    }
+
+    /**
+     * Tebex Plugin API gift cards (network-wide store credit).
+     * Use the game-server secret, NOT the Checkout private key.
+     */
+    public static class TEBEX {
+        public static boolean ENABLED = true;
+        public static String SECRET = "change-me";
+        public static boolean GIVE_ITEM = true;
+        public static String STORE_URL = "https://store.theapex.gg";
+        public static List<String> GIFTCARD_ALIASES = List.of(
+            "giftcards",
+            "credit",
+            "storecredit"
+        );
+        public static String GIFTCARD_PERMISSION = "";
+        public static String GIFTCARD_ADMIN_PERMISSION = "networkcore.giftcard.admin";
+    }
+
     public static class MESSAGES {
         public static String ONLY_PLAYER = "<red>This command is only available in-game.";
         public static String NO_PERMISSION = "<red>You do not have access to this command.";

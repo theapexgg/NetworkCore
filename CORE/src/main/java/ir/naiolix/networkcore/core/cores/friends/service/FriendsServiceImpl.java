@@ -185,7 +185,9 @@ public final class FriendsServiceImpl implements FriendsService {
     private List<FriendEntry> toEntries(UUID viewerId, List<FriendRecord> records, boolean onlineOnly) {
         Map<UUID, NetworkPlayerSnapshot> online = new HashMap<>();
         for (NetworkPlayerSnapshot snapshot : this.players.onlinePlayers()) {
-            online.put(snapshot.uniqueId(), snapshot);
+            if (!VisibilityNames.isVanished(snapshot.uniqueId())) {
+                online.put(snapshot.uniqueId(), snapshot);
+            }
         }
 
         List<FriendEntry> entries = new ArrayList<>(records.size());

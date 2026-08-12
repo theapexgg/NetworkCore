@@ -3,6 +3,7 @@ package ir.naiolix.networkcore.core.cores.chat.service;
 import ir.naiolix.networkcore.common.payload.ChatMessagePayload;
 import ir.naiolix.networkcore.configuration.settings.chat.ChatSettings;
 import ir.naiolix.networkcore.core.cores.chat.message.ChatMessageService;
+import ir.naiolix.networkcore.core.cores.chat.message.ProfileLevelColor;
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import net.kyori.adventure.text.Component;
@@ -38,14 +39,16 @@ public final class ChatFormatService {
         return this.messages.render(format, Map.of(
             "server",
             this.messages.safe(payload.sourceServerId()),
+            "level",
+            ProfileLevelColor.tagged(payload.profileLevel()),
             "player",
             this.messages.safe(payload.senderName()),
             "prefix",
-            this.messages.safeMeta(payload.prefix()),
+            ensureTrailingSpace(this.messages.safeMeta(payload.prefix())),
             "suffix",
             this.messages.safeMeta(payload.suffix()),
             "message",
-            message
+            coloredMessage(payload.chatColor(), message)
         ));
     }
 
@@ -54,13 +57,27 @@ public final class ChatFormatService {
         return this.messages.render(format, Map.of(
             "server",
             this.messages.safe(payload.sourceServerId()),
+            "level",
+            ProfileLevelColor.tagged(payload.profileLevel()),
             "player",
             this.messages.safe(payload.senderName()),
             "uuid",
             this.messages.safe(payload.senderId()),
             "message",
-            this.messages.safe(payload.message())
+            coloredMessage(payload.chatColor(), this.messages.safe(payload.message()))
         ));
+    }
+
+    private String coloredMessage(String chatColor, String message) {
+        String color = chatColor == null || chatColor.isBlank() ? "&f" : chatColor;
+        return this.messages.safeMeta(color) + message;
+    }
+
+    private String ensureTrailingSpace(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            return "";
+        }
+        return prefix.endsWith(" ") ? prefix : prefix + " ";
     }
 
     public boolean mentions(ChatMessagePayload payload, Player viewer) {

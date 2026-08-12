@@ -7,6 +7,8 @@ import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkPublishResult;
 import ir.naiolix.networkcore.api.network.NetworkService;
 import ir.naiolix.networkcore.api.network.NetworkSubscription;
+import ir.naiolix.networkcore.api.player.NetworkPlayerActivity;
+import ir.naiolix.networkcore.api.player.PlayerNetworkService;
 import ir.naiolix.networkcore.common.payload.ChatMessagePayload;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
@@ -29,6 +31,7 @@ import org.bukkit.entity.Player;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -38,6 +41,7 @@ public final class ChatService {
 
     private final NetworkCorePlugin plugin;
     private final NetworkService network;
+    private final PlayerNetworkService players;
     private final LuckPermsHook luckPerms;
     private final MuteQueryService muteQuery;
     private final FrequencyService frequency;
@@ -50,6 +54,7 @@ public final class ChatService {
     public ChatService(
         NetworkCorePlugin plugin,
         NetworkService network,
+        PlayerNetworkService players,
         LuckPermsHook luckPerms,
         MuteQueryService muteQuery,
         FrequencyService frequency,
@@ -60,6 +65,7 @@ public final class ChatService {
     ) {
         this.plugin = plugin;
         this.network = network;
+        this.players = players;
         this.luckPerms = luckPerms;
         this.muteQuery = muteQuery;
         this.frequency = frequency;
@@ -181,7 +187,18 @@ public final class ChatService {
         String message,
         ChatSettings current
     ) {
-        ChatMessagePayload payload = payload(player, message, current);
+        return this.players.findActivity(player.getUniqueId())
+            .exceptionally(error -> Optional.empty())
+            .thenCompose(activity -> publish(player, message, current, activity.orElse(null)));
+    }
+
+    private CompletionStage<ChatSendResult> publish(
+        Player player,
+        String message,
+        ChatSettings current,
+        NetworkPlayerActivity activity
+    ) {
+        ChatMessagePayload payload = payload(player, message, current, activity);
         String target = current.policy().globalChat()
             ? "*"
             : this.network.localServer().nodeId();
@@ -205,7 +222,12 @@ public final class ChatService {
         return ChatSendResult.SENT;
     }
 
-    private ChatMessagePayload payload(Player player, String message, ChatSettings current) {
+    private ChatMessagePayload payload(
+        Player player,
+        String message,
+        ChatSettings current,
+        NetworkPlayerActivity activity
+    ) {
         String realPrefix = current.policy().useLuckPermsPrefix()
             ? this.luckPerms.prefix(player.getUniqueId()).orElse("")
             : "";
@@ -214,6 +236,10 @@ public final class ChatService {
             : "";
         String prefix = VisibilityNames.visiblePrefix(player.getUniqueId(), realPrefix);
         String suffix = VisibilityNames.visibleSuffix(player.getUniqueId(), realSuffix);
+        int profileLevel = activity == null ? 1 : Math.max(1, activity.profileLevel());
+        String chatColor = activity == null || activity.globals() == null
+            ? "&f"
+            : activity.globals().chatColor();
 
         return new ChatMessagePayload(
             PayloadKind.CHAT_MESSAGE,
@@ -224,7 +250,9 @@ public final class ChatService {
             prefix,
             suffix,
             message,
-            System.currentTimeMillis()
+            System.currentTimeMillis(),
+            profileLevel,
+            chatColor == null || chatColor.isBlank() ? "&f" : chatColor
         );
     }
 

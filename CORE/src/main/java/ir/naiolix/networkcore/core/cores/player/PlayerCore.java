@@ -44,6 +44,7 @@ public final class PlayerCore extends Core {
     private PlayerNetworkApiService apiService;
     private ApexPlayerImportService importService;
     private TebexGiftCardService tebexGiftCardService;
+    private ServerTransferService transferService;
     private ProfileProgressionCurve progressionCurve;
     private PlayerConnectionListener connectionListener;
 
@@ -99,7 +100,7 @@ public final class PlayerCore extends Core {
             this.apiService,
             () -> settings().tebex()
         );
-        ServerTransferService transferService = new ServerTransferService(
+        this.transferService = new ServerTransferService(
             NetworkCore.getInstance().service(),
             this.serverRegistry,
             this.apiService
@@ -119,7 +120,7 @@ public final class PlayerCore extends Core {
             this::settings
         );
         registerListeners();
-        registerCommands(messages, transferService, accessPolicy);
+        registerCommands(messages, this.transferService, accessPolicy);
         this.presenceService.start();
         this.heartbeatService.start();
 
@@ -154,6 +155,7 @@ public final class PlayerCore extends Core {
             this.serverRegistry.clear();
         }
 
+        this.transferService = null;
         instance = null;
         return CoreShutdownResult.success(name());
     }
@@ -176,6 +178,14 @@ public final class PlayerCore extends Core {
 
     public ServerRegistry servers() {
         return this.serverRegistry;
+    }
+
+    public ServerTransferService transfers() {
+        return this.transferService;
+    }
+
+    public String hubServer() {
+        return settings().network().hubServer();
     }
 
     private ProfileProgressionCurve createCurve(PlayerProgressionSettings settings) {

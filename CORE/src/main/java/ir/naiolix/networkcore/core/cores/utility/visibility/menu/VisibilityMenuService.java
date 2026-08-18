@@ -1,5 +1,9 @@
 package ir.naiolix.networkcore.core.cores.utility.visibility.menu;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.message.UtilityMessageService;
@@ -110,7 +114,7 @@ public final class VisibilityMenuService implements Listener {
         Inventory inventory = Bukkit.createInventory(
             holder,
             size(session),
-            this.miniMessage.deserialize(title(session))
+            LegacyText.inventoryTitle(title(session))
         );
         holder.inventory(inventory);
         this.sessions.put(viewer.getUniqueId(), session);
@@ -408,7 +412,7 @@ public final class VisibilityMenuService implements Listener {
     }
 
     private ItemStack head(Player player, VisibilityMenuType type) {
-        ItemStack item = ItemBuilder.of(Material.PLAYER_HEAD)
+        ItemStack item = ItemBuilder.of("PLAYER_HEAD")
             .name("<yellow>" + safe(displayName(player)) + "</yellow>")
             .lore(statusLine(player))
             .lore(realLine(player))
@@ -418,7 +422,7 @@ public final class VisibilityMenuService implements Listener {
                 : "<gray>Click to edit.</gray>")
             .build();
         SkullMeta meta = (SkullMeta) item.getItemMeta();
-        meta.setOwningPlayer(player);
+        PlayerCompat.skullOwner(meta, player);
         item.setItemMeta(meta);
         return item;
     }
@@ -443,7 +447,7 @@ public final class VisibilityMenuService implements Listener {
     }
 
     private void frame(Inventory inventory) {
-        ItemStack border = ItemBuilder.of(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack border = ItemBuilder.of("GRAY_STAINED_GLASS_PANE")
             .name("<gray> </gray>")
             .build();
         int bottom = inventory.getSize() - 9;
@@ -456,8 +460,8 @@ public final class VisibilityMenuService implements Listener {
     }
 
     private ItemStack header(VisibilityMenuSession session) {
-        Material material = session.type() == VisibilityMenuType.VANISH ? Material.ENDER_EYE
-            : Material.NAME_TAG;
+        String material = session.type() == VisibilityMenuType.VANISH ? "ENDER_EYE"
+            : "NAME_TAG";
         return ItemBuilder.of(material)
             .name("<gold>" + titleName(session) + "</gold>")
             .lore("<gray>Minimal visibility control.</gray>")
@@ -466,7 +470,7 @@ public final class VisibilityMenuService implements Listener {
     }
 
     private ItemStack helpItem(VisibilityMenuType type) {
-        return ItemBuilder.of(Material.OAK_SIGN)
+        return ItemBuilder.of("OAK_SIGN")
             .name("<yellow>Help</yellow>")
             .lore("<gray>Click for commands.</gray>")
             .lore("<gray>" + command(type) + "</gray>")
@@ -474,7 +478,7 @@ public final class VisibilityMenuService implements Listener {
     }
 
     private ItemStack empty(String text) {
-        return ItemBuilder.of(Material.GRAY_DYE)
+        return ItemBuilder.of("GRAY_DYE")
             .name("<gray>Empty</gray>")
             .lore("<gray>" + safe(text) + "</gray>")
             .build();

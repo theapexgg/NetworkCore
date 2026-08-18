@@ -16,6 +16,7 @@ public final class PlayerConnectionListener implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        this.presenceService.publishLocalJoin(event.getPlayer());
         this.presenceService.prune();
     }
 

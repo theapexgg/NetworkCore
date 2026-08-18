@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.travel.message;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.configuration.ConfigurationManager;
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import net.kyori.adventure.text.Component;
@@ -26,7 +28,7 @@ public final class TravelMessageService {
     public void send(CommandSender sender, String template, Map<String, String> replacements) {
         Component prefix = this.configuration.globalSettings().theme().prefix();
         Component message = this.miniMessage.deserialize(apply(sender, template, replacements));
-        sender.sendMessage(prefix.append(Component.space()).append(message));
+        LegacyText.send(sender, prefix.append(Component.space()).append(message));
     }
 
     public String safe(String value) {

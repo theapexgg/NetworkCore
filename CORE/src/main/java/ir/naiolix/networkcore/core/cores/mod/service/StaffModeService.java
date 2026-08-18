@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.mod.service;
 
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+
 import ir.naiolix.networkcore.configuration.settings.mod.ModSettings;
 import ir.naiolix.networkcore.core.cores.mod.message.ModMessageService;
 import ir.naiolix.networkcore.core.cores.mod.model.StaffModeSnapshot;
@@ -93,7 +95,7 @@ public final class StaffModeService {
         PlayerInventory inventory = player.getInventory();
         inventory.clear();
         inventory.setArmorContents(new ItemStack[4]);
-        inventory.setExtraContents(new ItemStack[inventory.getExtraContents().length]);
+        InventoryCompat.extraContents(inventory, new ItemStack[InventoryCompat.extraContents(inventory).length]);
 
         this.itemService.hotbarItems().forEach(inventory::setItem);
         player.updateInventory();

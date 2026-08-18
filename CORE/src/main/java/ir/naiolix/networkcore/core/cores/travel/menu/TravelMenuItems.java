@@ -4,7 +4,6 @@ import ir.naiolix.networkcore.configuration.settings.travel.TravelSettings;
 import ir.naiolix.networkcore.core.cores.travel.model.TravelDestination;
 import ir.naiolix.networkcore.core.cores.travel.model.TravelMenuType;
 import ir.naiolix.networkcore.util.builder.ItemBuilder;
-import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
@@ -37,7 +36,7 @@ public final class TravelMenuItems {
 
     public ItemStack header(TravelMenuType type, int page) {
         String name = type == TravelMenuType.HOMES ? "Homes" : "Warps";
-        return ItemBuilder.of(type == TravelMenuType.HOMES ? Material.RED_BED : Material.COMPASS)
+        return ItemBuilder.of(type == TravelMenuType.HOMES ? "RED_BED" : "COMPASS")
             .name("<gold><bold>" + name + "</bold></gold>")
             .lore("<gray>Page <white>" + (page + 1) + "</white></gray>")
             .lore("<gray>Click an entry to teleport.</gray>")
@@ -45,9 +44,9 @@ public final class TravelMenuItems {
     }
 
     public ItemStack destination(TravelDestination destination, TravelMenuType type) {
-        Material material = material(type == TravelMenuType.HOMES
+        String material = type == TravelMenuType.HOMES
             ? settings().gui().homeMaterial()
-            : settings().gui().warpMaterial());
+            : settings().gui().warpMaterial();
         return ItemBuilder.of(material)
             .name("<" + ACCENT + "><bold>" + safe(destination.displayName())
                 + "</bold></" + ACCENT + ">")
@@ -61,21 +60,21 @@ public final class TravelMenuItems {
 
     public ItemStack empty(TravelMenuType type) {
         String text = type == TravelMenuType.HOMES ? "No Homes" : "No Warps";
-        return ItemBuilder.of(material(settings().gui().emptyMaterial()))
+        return ItemBuilder.of(settings().gui().emptyMaterial())
             .name("<red><bold>" + text + "</bold></red>")
             .lore("<gray>There are no entries to show.</gray>")
             .build();
     }
 
     public ItemStack previous(int page) {
-        return ItemBuilder.of(material(settings().gui().previousMaterial()))
+        return ItemBuilder.of(settings().gui().previousMaterial())
             .name("<yellow><bold>Previous Page</bold></yellow>")
             .lore("<gray>Current page: <white>" + (page + 1) + "</white></gray>")
             .build();
     }
 
     public ItemStack next(int page) {
-        return ItemBuilder.of(material(settings().gui().nextMaterial()))
+        return ItemBuilder.of(settings().gui().nextMaterial())
             .name("<yellow><bold>Next Page</bold></yellow>")
             .lore("<gray>Current page: <white>" + (page + 1) + "</white></gray>")
             .build();
@@ -88,17 +87,12 @@ public final class TravelMenuItems {
             return this.cachedBorder.clone();
         }
 
-        ItemStack border = ItemBuilder.of(material(materialName))
+        ItemStack border = ItemBuilder.of(materialName)
             .name("<" + DARK + "> </" + DARK + ">")
             .build();
         this.cachedBorderMaterial = materialName;
         this.cachedBorder = border.clone();
         return border;
-    }
-
-    private Material material(String name) {
-        Material material = Material.matchMaterial(name == null ? "STONE" : name);
-        return material == null ? Material.STONE : material;
     }
 
     private String safe(String value) {

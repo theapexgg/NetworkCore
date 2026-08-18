@@ -1,4 +1,6 @@
 package ir.naiolix.networkcore.core.cores.punishment.menus;
+
+import ir.naiolix.networkcore.util.compat.LegacyText;
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.punishment.PunishmentRecord;
 import ir.naiolix.networkcore.api.punishment.PunishmentType;
@@ -123,7 +125,7 @@ public final class PunishmentMenuService implements Listener {
     ) {
         PunishmentMenuSession session = new PunishmentMenuSession(target, type);
         PunishmentMenuHolder holder = new PunishmentMenuHolder(viewer.getUniqueId(), type);
-        Inventory inventory = Bukkit.createInventory(holder, size, title(title, target));
+        Inventory inventory = Bukkit.createInventory(holder, size, LegacyText.inventoryTitle(title(title, target)));
         holder.inventory(inventory);
         this.sessions.put(viewer.getUniqueId(), session);
         this.items.renderFrame(inventory);

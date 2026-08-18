@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.grant.menus;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.configuration.settings.grant.GrantSettings;
 import ir.naiolix.networkcore.core.cores.grant.commands.GrantCommand;
@@ -63,7 +65,7 @@ public final class GrantMenuService implements Listener {
         Inventory inventory = Bukkit.createInventory(
             holder,
             GrantMenuLayout.SIZE,
-            title(settings().gui().title(), target)
+            LegacyText.inventoryTitle(title(settings().gui().title(), target))
         );
         holder.inventory(inventory);
         this.sessions.put(viewer.getUniqueId(), session);

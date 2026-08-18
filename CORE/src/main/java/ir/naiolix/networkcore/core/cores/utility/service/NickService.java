@@ -1,7 +1,7 @@
 package ir.naiolix.networkcore.core.cores.utility.service;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import ir.naiolix.networkcore.util.compat.LegacyText;
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
 import org.bukkit.entity.Player;
 
 import java.util.Map;
@@ -10,42 +10,31 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class NickService {
 
-    private final Map<UUID, Component> originalDisplayNames;
-    private final Map<UUID, Component> originalListNames;
-    private final MiniMessage miniMessage;
+    private final Map<UUID, String> originalDisplayNames;
+    private final Map<UUID, String> originalListNames;
 
     public NickService() {
         this.originalDisplayNames = new ConcurrentHashMap<>();
         this.originalListNames = new ConcurrentHashMap<>();
-        this.miniMessage = MiniMessage.miniMessage();
     }
 
     public void nick(Player player, String nick) {
         UUID playerId = player.getUniqueId();
-        this.originalDisplayNames.putIfAbsent(playerId, player.displayName());
-        this.originalListNames.putIfAbsent(playerId, player.playerListName());
+        this.originalDisplayNames.putIfAbsent(playerId, PlayerCompat.displayName(player));
+        this.originalListNames.putIfAbsent(playerId, PlayerCompat.listName(player));
 
-        Component displayName = this.miniMessage.deserialize(nick);
-        player.displayName(displayName);
-        player.playerListName(displayName);
+        String displayName = LegacyText.miniMessage(nick);
+        PlayerCompat.displayName(player, displayName);
+        PlayerCompat.listName(player, displayName);
     }
 
     public void reset(Player player) {
         UUID playerId = player.getUniqueId();
-        Component displayName = this.originalDisplayNames.remove(playerId);
-        Component listName = this.originalListNames.remove(playerId);
+        String displayName = this.originalDisplayNames.remove(playerId);
+        String listName = this.originalListNames.remove(playerId);
 
-        if (displayName == null) {
-            player.displayName(Component.text(player.getName()));
-        } else {
-            player.displayName(displayName);
-        }
-
-        if (listName == null) {
-            player.playerListName(Component.text(player.getName()));
-        } else {
-            player.playerListName(listName);
-        }
+        PlayerCompat.displayName(player, displayName == null ? player.getName() : displayName);
+        PlayerCompat.listName(player, listName == null ? player.getName() : listName);
     }
 
     public void clearAll() {

@@ -16,7 +16,6 @@ import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.common.payload.PunishmentUpdatePayload;
-import ir.naiolix.networkcore.common.punishment.BlacklistRedisStore;
 import ir.naiolix.networkcore.core.cores.punishment.cache.ActivePunishmentCache;
 import ir.naiolix.networkcore.core.cores.punishment.model.ActivePunishment;
 import ir.naiolix.networkcore.core.cores.punishment.repository.PunishmentRepository;
@@ -34,21 +33,18 @@ public final class PunishmentServiceImpl implements PunishmentService {
     private final PunishmentRepository repository;
     private final ActivePunishmentCache cache;
     private final LocalPunishmentEnforcementService enforcement;
-    private final BlacklistRedisStore blacklistStore;
     private NetworkSubscription subscription;
 
     public PunishmentServiceImpl(
         NetworkService networkService,
         PunishmentRepository repository,
         ActivePunishmentCache cache,
-        LocalPunishmentEnforcementService enforcement,
-        BlacklistRedisStore blacklistStore
+        LocalPunishmentEnforcementService enforcement
     ) {
         this.networkService = networkService;
         this.repository = repository;
         this.cache = cache;
         this.enforcement = enforcement;
-        this.blacklistStore = blacklistStore;
     }
 
     public void start() {
@@ -56,10 +52,7 @@ public final class PunishmentServiceImpl implements PunishmentService {
             NetworkChannel.PUNISHMENT,
             this::handleNetworkMessage
         );
-        this.repository.activePunishments().thenAccept(active -> {
-            this.cache.replaceAll(active);
-            rebuildBlacklistIndex(active);
-        });
+        this.repository.activePunishments().thenAccept(this.cache::replaceAll);
     }
 
     public void stop() {
@@ -68,10 +61,6 @@ public final class PunishmentServiceImpl implements PunishmentService {
 
         if (current != null) {
             current.close();
-        }
-
-        if (this.blacklistStore != null) {
-            this.blacklistStore.close();
         }
     }
 
@@ -103,7 +92,6 @@ public final class PunishmentServiceImpl implements PunishmentService {
                 }
 
                 this.cache.remove(targetKey, type);
-                syncBlacklistRevoke(type, targetType, targetKey);
                 return publishRevoked(type, targetType, targetKey, issuerId, issuerName, reason)
                     .thenCompose(result -> refreshCache().thenApply(ignored -> result));
             });
@@ -122,61 +110,6 @@ public final class PunishmentServiceImpl implements PunishmentService {
     @Override
     public CompletionStage<List<PunishmentRecord>> history(UUID targetId, int limit) {
         return this.repository.history(targetId, limit);
-    }
-
-    @Override
-    public CompletionStage<PunishmentResult> updateExpiry(
-        UUID targetId,
-        PunishmentType type,
-        java.time.Instant expiresAt,
-        UUID issuerId,
-        String issuerName,
-        String reason
-    ) {
-        String targetKey = "player:" + targetId;
-        return this.repository.updateExpiry(targetKey, type, expiresAt).thenCompose(updated -> {
-            if (updated.isEmpty()) {
-                return completed(PunishmentResult.NOT_ACTIVE);
-            }
-            PunishmentRecord record = updated.get();
-            this.cache.put(ActivePunishment.from(record, targetKey));
-            return publishCreated(record, targetKey).thenApply(ignored -> PunishmentResult.CREATED);
-        });
-    }
-
-    @Override
-    public CompletionStage<PunishmentResult> reduceDuration(
-        UUID targetId,
-        PunishmentType type,
-        long reduceMs,
-        UUID issuerId,
-        String issuerName,
-        String reason
-    ) {
-        if (reduceMs <= 0L) {
-            return completed(PunishmentResult.INVALID_DURATION);
-        }
-        return active(targetId, type).thenCompose(optional -> {
-            if (optional.isEmpty()) {
-                return completed(PunishmentResult.NOT_ACTIVE);
-            }
-            PunishmentRecord record = optional.get();
-            if (record.expiresAt() == null) {
-                return completed(PunishmentResult.INVALID_DURATION);
-            }
-            java.time.Instant next = record.expiresAt().minusMillis(reduceMs);
-            if (!next.isAfter(java.time.Instant.now())) {
-                return revoke(
-                    type,
-                    record.targetType(),
-                    "player:" + targetId,
-                    issuerId,
-                    issuerName,
-                    reason == null || reason.isBlank() ? "Duration served" : reason
-                );
-            }
-            return updateExpiry(targetId, type, next, issuerId, issuerName, reason);
-        });
     }
 
     public Optional<ActivePunishment> activePlayer(UUID targetId, PunishmentType type) {
@@ -245,7 +178,6 @@ public final class PunishmentServiceImpl implements PunishmentService {
             }
 
             this.enforcement.enforceCreated(active);
-            syncBlacklistCreate(record, request.targetKey());
             return publishCreated(record, request.targetKey());
         });
     }
@@ -315,13 +247,6 @@ public final class PunishmentServiceImpl implements PunishmentService {
 
         if ("revoked".equalsIgnoreCase(payload.action())) {
             this.cache.remove(payload.targetKey(), type);
-            if (type == PunishmentType.BLACKLIST) {
-                syncBlacklistRevoke(
-                    type,
-                    PunishmentTargetType.valueOf(payload.targetType()),
-                    payload.targetKey()
-                );
-            }
             refreshCache();
             return;
         }
@@ -341,65 +266,7 @@ public final class PunishmentServiceImpl implements PunishmentService {
         }
 
         this.cache.put(active);
-        if (type == PunishmentType.BLACKLIST) {
-            if (payload.targetKey() != null && payload.targetKey().startsWith("ip:")) {
-                if (this.blacklistStore != null) {
-                    this.blacklistStore.putIpHash(payload.targetKey(), active.expiresAt());
-                }
-            } else if (active.targetId() != null && this.blacklistStore != null) {
-                this.blacklistStore.putPlayer(active.targetId(), active.expiresAt());
-            }
-        }
         this.enforcement.enforceCreated(active);
-    }
-
-    private void rebuildBlacklistIndex(List<ActivePunishment> active) {
-        if (this.blacklistStore == null) {
-            return;
-        }
-        for (ActivePunishment punishment : active) {
-            if (punishment.type() != PunishmentType.BLACKLIST) {
-                continue;
-            }
-            if (punishment.targetKey() != null && punishment.targetKey().startsWith("ip:")) {
-                this.blacklistStore.putIpHash(punishment.targetKey(), punishment.expiresAt());
-            } else if (punishment.targetId() != null) {
-                this.blacklistStore.putPlayer(punishment.targetId(), punishment.expiresAt());
-            }
-        }
-    }
-
-    private void syncBlacklistCreate(PunishmentRecord record, String targetKey) {
-        if (this.blacklistStore == null || record.type() != PunishmentType.BLACKLIST) {
-            return;
-        }
-        if (record.targetType() == PunishmentTargetType.IP || (targetKey != null && targetKey.startsWith("ip:"))) {
-            this.blacklistStore.putIpHash(targetKey, record.expiresAt());
-            return;
-        }
-        if (record.targetId() != null) {
-            this.blacklistStore.putPlayer(record.targetId(), record.expiresAt());
-        }
-    }
-
-    private void syncBlacklistRevoke(
-        PunishmentType type,
-        PunishmentTargetType targetType,
-        String targetKey
-    ) {
-        if (this.blacklistStore == null || type != PunishmentType.BLACKLIST) {
-            return;
-        }
-        if (targetType == PunishmentTargetType.IP || (targetKey != null && targetKey.startsWith("ip:"))) {
-            this.blacklistStore.removeIpHash(targetKey);
-            return;
-        }
-        if (targetKey != null && targetKey.startsWith("player:")) {
-            try {
-                this.blacklistStore.removePlayer(UUID.fromString(targetKey.substring("player:".length())));
-            } catch (RuntimeException ignored) {
-            }
-        }
     }
 
     private boolean alreadyCached(ActivePunishment active) {

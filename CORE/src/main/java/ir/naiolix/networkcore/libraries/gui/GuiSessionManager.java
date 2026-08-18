@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.libraries.gui;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -35,7 +37,7 @@ public final class GuiSessionManager implements Listener {
         requireMainThread();
         GuiTemplate template = this.templates.find(key)
             .orElseThrow(() -> new IllegalArgumentException("Unknown GUI template: " + key));
-        Inventory inventory = Bukkit.createInventory(player, template.size(), template.title());
+        Inventory inventory = Bukkit.createInventory(player, template.size(), LegacyText.inventoryTitle(template.title()));
         template.renderStatic(inventory);
 
         GuiSession session = new GuiSession(player, inventory, key);

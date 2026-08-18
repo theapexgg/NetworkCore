@@ -100,12 +100,7 @@ public final class IgnoreCommand extends BaseMessagingCommand {
                     snapshot.serverId(),
                     snapshot.updatedAt(),
                     null,
-                    true,
-                    0,
-                    1,
-                    0,
-                    1,
-                    ir.naiolix.networkcore.api.player.NetworkPlayerGlobals.empty()
+                    true
                 );
                 return CompletableFuture.completedFuture(Optional.of(activity));
             }

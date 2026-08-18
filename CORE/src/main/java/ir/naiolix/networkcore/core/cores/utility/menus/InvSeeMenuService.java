@@ -1,7 +1,11 @@
 package ir.naiolix.networkcore.core.cores.utility.menus;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.util.builder.ItemBuilder;
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+import ir.naiolix.networkcore.util.compat.MaterialCompat;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -30,7 +34,7 @@ public final class InvSeeMenuService implements Listener {
         this.plugin = plugin;
         this.miniMessage = MiniMessage.miniMessage();
         this.sessions = new ConcurrentHashMap<>();
-        this.border = ItemBuilder.of(Material.GRAY_STAINED_GLASS_PANE)
+        this.border = ItemBuilder.of("GRAY_STAINED_GLASS_PANE")
             .name("<black> </black>")
             .build();
     }
@@ -47,7 +51,7 @@ public final class InvSeeMenuService implements Listener {
         Inventory inventory = Bukkit.createInventory(
             holder,
             InvSeeMenuLayout.SIZE,
-            this.miniMessage.deserialize("<dark_gray>Inspect: <yellow>" + target.getName())
+            LegacyText.inventoryTitle("<dark_gray>Inspect: <yellow>" + target.getName())
         );
         holder.inventory(inventory);
         this.sessions.put(viewer.getUniqueId(), target.getUniqueId());
@@ -100,7 +104,7 @@ public final class InvSeeMenuService implements Listener {
 
     private void render(Inventory inventory, Player target) {
         fillGlass(inventory);
-        inventory.setItem(InvSeeMenuLayout.HEADER_SLOT, ItemBuilder.of(Material.SPYGLASS)
+        inventory.setItem(InvSeeMenuLayout.HEADER_SLOT, ItemBuilder.of("SPYGLASS")
             .name("<yellow>Inspecting " + target.getName() + "</yellow>")
             .lore("<gray>Armor is separated above inventory.</gray>")
             .build());
@@ -123,7 +127,7 @@ public final class InvSeeMenuService implements Listener {
     }
 
     private void renderStorage(Inventory inventory, PlayerInventory playerInventory) {
-        ItemStack[] storage = playerInventory.getStorageContents();
+        ItemStack[] storage = InventoryCompat.storageContents(playerInventory);
 
         for (Map.Entry<Integer, Integer> entry : InvSeeMenuLayout.STORAGE_SLOTS.entrySet()) {
             inventory.setItem(entry.getKey(), itemOrEmpty(storage[entry.getValue()]));
@@ -132,7 +136,7 @@ public final class InvSeeMenuService implements Listener {
 
     private void sync(Inventory inventory, Player target) {
         PlayerInventory playerInventory = target.getInventory();
-        ItemStack[] storage = playerInventory.getStorageContents();
+        ItemStack[] storage = InventoryCompat.storageContents(playerInventory);
 
         for (Map.Entry<Integer, Integer> entry : InvSeeMenuLayout.STORAGE_SLOTS.entrySet()) {
             storage[entry.getValue()] = clean(inventory.getItem(entry.getKey()));
@@ -143,12 +147,12 @@ public final class InvSeeMenuService implements Listener {
         armor[1] = clean(inventory.getItem(InvSeeMenuLayout.LEGGINGS_SLOT));
         armor[2] = clean(inventory.getItem(InvSeeMenuLayout.CHESTPLATE_SLOT));
         armor[3] = clean(inventory.getItem(InvSeeMenuLayout.HELMET_SLOT));
-        playerInventory.setStorageContents(storage);
+        InventoryCompat.storageContents(playerInventory, storage);
         playerInventory.setArmorContents(armor);
     }
 
     private ItemStack itemOrEmpty(ItemStack item) {
-        if (item == null || item.getType().isAir()) {
+        if (item == null || MaterialCompat.isAir(item.getType())) {
             return air();
         }
 
@@ -156,7 +160,7 @@ public final class InvSeeMenuService implements Listener {
     }
 
     private ItemStack clean(ItemStack item) {
-        if (item == null || item.getType().isAir()) {
+        if (item == null || MaterialCompat.isAir(item.getType())) {
             return air();
         }
 

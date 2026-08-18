@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.admin.commands;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.libraries.command.AbstractCommand;
 import ir.naiolix.networkcore.libraries.command.Failed;
@@ -47,7 +49,7 @@ public final class CoreAdminCommand extends AbstractCommand {
         }
 
         this.plugin.reload();
-        sender.sendMessage(this.miniMessage.deserialize(
+        LegacyText.send(sender, this.miniMessage.deserialize(
             "<gold><bold>NetworkCore</bold></gold> "
                 + "<gray>›</gray> <gray>Safe configuration reloaded.</gray>"
         ));
@@ -60,7 +62,7 @@ public final class CoreAdminCommand extends AbstractCommand {
 
     @Override
     public void help(CommandSender sender) {
-        sender.sendMessage(this.miniMessage.deserialize(
+        LegacyText.send(sender, this.miniMessage.deserialize(
             "<gray>Use <yellow>/core reload</yellow>.</gray>"
         ));
     }

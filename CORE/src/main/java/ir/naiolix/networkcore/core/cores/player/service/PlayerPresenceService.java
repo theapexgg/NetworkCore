@@ -9,14 +9,15 @@ import ir.naiolix.networkcore.api.server.ServerRole;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
+import ir.naiolix.networkcore.common.payload.PlayerPresenceHeartbeatPayload;
 import ir.naiolix.networkcore.common.payload.PlayerPresencePayload;
 import ir.naiolix.networkcore.common.payload.ServerHeartbeatPayload;
 import ir.naiolix.networkcore.configuration.settings.player.PlayerSettings;
 import ir.naiolix.networkcore.core.cores.player.cache.PlayerPresenceCache;
 import ir.naiolix.networkcore.core.cores.player.repository.PlayerActivityRepository;
 import ir.naiolix.networkcore.core.cores.player.server.ServerRegistry;
-import ir.naiolix.networkcore.core.cores.utility.UtilityCore;
 import ir.naiolix.networkcore.logger.Logger;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.time.Instant;
@@ -61,6 +62,10 @@ public final class PlayerPresenceService {
             NetworkChannel.HEARTBEAT,
             this::handleHeartbeat
         ));
+
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            publishLocalJoin(player);
+        }
     }
 
     public void stop() {
@@ -73,7 +78,14 @@ public final class PlayerPresenceService {
     }
 
     public void publishLocalJoin(Player player) {
-        publishPresence(player, PayloadKind.PLAYER_SERVER_SWITCH);
+        Instant when = Instant.now();
+        this.cache.online(
+            player.getUniqueId(),
+            player.getName(),
+            this.networkService.localServer().nodeId(),
+            when
+        );
+        publishPresence(player, PayloadKind.PLAYER_SERVER_SWITCH, when);
     }
 
     public void publishLocalQuit(Player player) {
@@ -89,25 +101,13 @@ public final class PlayerPresenceService {
         this.cache.prune(this.settings.get().network().playerCacheTtl());
     }
 
-    public void hideFromPublicPresence(UUID uniqueId, String name, String serverId, Instant when) {
-        this.repository.hideFromPublicPresence(uniqueId, name, serverId, when);
-    }
-
-    public void ensurePubliclyOffline(UUID uniqueId, String name, Instant when) {
-        this.repository.ensurePubliclyOffline(uniqueId, name, when);
-    }
-
-    public void showPublicPresence(UUID uniqueId, String name, String serverId, Instant when) {
-        this.repository.recordOnline(uniqueId, name, serverId, when);
-    }
-
-    private void publishPresence(Player player, PayloadKind kind) {
+    private void publishPresence(Player player, PayloadKind kind, Instant when) {
         PlayerPresencePayload payload = new PlayerPresencePayload(
             kind,
             player.getUniqueId().toString(),
             player.getName(),
             this.networkService.localServer().nodeId(),
-            System.currentTimeMillis()
+            when.toEpochMilli()
         );
         this.networkService.publish(
             NetworkChannel.PLAYER_STATE,
@@ -121,6 +121,12 @@ public final class PlayerPresenceService {
         PayloadEnvelope envelope = PayloadCodec.envelope(message.payload()).orElse(null);
 
         if (envelope == null) {
+            return;
+        }
+
+        if (envelope.kind() == PayloadKind.PLAYER_PRESENCE_HEARTBEAT) {
+            PayloadCodec.decode(message.payload(), PlayerPresenceHeartbeatPayload.class)
+                .ifPresent(this::applyPresenceHeartbeat);
             return;
         }
 
@@ -146,29 +152,19 @@ public final class PlayerPresenceService {
     private void applyPresence(PlayerPresencePayload payload) {
         UUID uniqueId = UUID.fromString(payload.playerId());
         Instant when = Instant.ofEpochMilli(payload.timestamp());
-        boolean vanished = isVanished(uniqueId);
 
         if (payload.kind() == PayloadKind.PLAYER_OFFLINE) {
             this.cache.offline(uniqueId, payload.playerName(), payload.serverId(), when);
-            // Vanished players were already marked publicly offline at vanish time;
-            // do not refresh lastKnownServer to their hidden location on quit.
-            if (!vanished) {
-                this.repository.recordOffline(
-                    uniqueId,
-                    payload.playerName(),
-                    payload.serverId(),
-                    when
-                );
-            }
+            this.repository.recordOffline(
+                uniqueId,
+                payload.playerName(),
+                payload.serverId(),
+                when
+            );
             return;
         }
 
         this.cache.online(uniqueId, payload.playerName(), payload.serverId(), when);
-
-        if (vanished) {
-            this.repository.ensurePubliclyOffline(uniqueId, payload.playerName(), when);
-            return;
-        }
 
         if (payload.kind() == PayloadKind.PLAYER_ONLINE) {
             this.repository.recordOnline(uniqueId, payload.playerName(), payload.serverId(), when);
@@ -183,11 +179,22 @@ public final class PlayerPresenceService {
         );
     }
 
-    private boolean isVanished(UUID uniqueId) {
-        UtilityCore core = UtilityCore.current();
-        return core != null
-            && core.visibility() != null
-            && core.visibility().isVanished(uniqueId);
+
+    private void applyPresenceHeartbeat(PlayerPresenceHeartbeatPayload payload) {
+        Instant when = Instant.ofEpochMilli(payload.timestamp());
+
+        for (PlayerPresenceHeartbeatPayload.Entry entry : payload.players()) {
+            try {
+                this.cache.online(
+                    UUID.fromString(entry.playerId()),
+                    entry.playerName(),
+                    entry.serverId(),
+                    when
+                );
+            } catch (RuntimeException exception) {
+                this.logger.warning("Ignored invalid player presence heartbeat entry.");
+            }
+        }
     }
 
     private void applyHeartbeat(ServerHeartbeatPayload payload) {

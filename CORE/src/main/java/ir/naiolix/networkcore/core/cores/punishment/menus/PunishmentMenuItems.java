@@ -64,14 +64,14 @@ public final class PunishmentMenuItems {
     }
 
     public ItemStack previousItem(int page) {
-        return ItemBuilder.of(material(settings().gui().previousMaterial()))
+        return ItemBuilder.of(settings().gui().previousMaterial())
             .name("<yellow>Previous</yellow>")
             .lore("<gray>Current page: <white>" + (page + 1) + "</white></gray>")
             .build();
     }
 
     public ItemStack nextItem(int page, int maxPage) {
-        return ItemBuilder.of(material(settings().gui().nextMaterial()))
+        return ItemBuilder.of(settings().gui().nextMaterial())
             .name("<yellow>Next</yellow>")
             .lore("<gray>Current page: <white>" + (page + 1) + "</white></gray>")
             .lore("<gray>Last page: <white>" + (maxPage + 1) + "</white></gray>")
@@ -79,7 +79,7 @@ public final class PunishmentMenuItems {
     }
 
     public ItemStack backItem() {
-        return ItemBuilder.of(material(settings().gui().backMaterial()))
+        return ItemBuilder.of(settings().gui().backMaterial())
             .name("<yellow>Back</yellow>")
             .lore("<gray>Return to the previous menu.</gray>")
             .build();
@@ -132,7 +132,7 @@ public final class PunishmentMenuItems {
     }
 
     public ItemStack categoryTab(PunishmentHistoryFilter filter, boolean selected) {
-        Material icon = selected ? Material.YELLOW_STAINED_GLASS_PANE : Material.GRAY_DYE;
+        String icon = selected ? "YELLOW_STAINED_GLASS_PANE" : "GRAY_DYE";
         String name = selected
             ? "<yellow>" + filter.label() + "</yellow>"
             : "<gray>" + filter.label() + "</gray>";
@@ -146,7 +146,7 @@ public final class PunishmentMenuItems {
     }
 
     public ItemStack statusTab(PunishmentHistoryStatus status, boolean selected) {
-        Material icon = selected ? Material.LIME_STAINED_GLASS_PANE : Material.GRAY_DYE;
+        String icon = selected ? "LIME_STAINED_GLASS_PANE" : "GRAY_DYE";
         String name = selected
             ? "<yellow>" + status.label() + "</yellow>"
             : "<gray>" + status.label() + "</gray>";
@@ -160,7 +160,7 @@ public final class PunishmentMenuItems {
     }
 
     public ItemStack emptyHistoryItem(PunishmentMenuSession session) {
-        return ItemBuilder.of(material(settings().gui().emptyMaterial()))
+        return ItemBuilder.of(settings().gui().emptyMaterial())
             .name("<gray>No Records</gray>")
             .lore("<gray>No matching punishment records were found.</gray>")
             .lore("<dark_gray>Try another category or status tab.</dark_gray>")
@@ -182,7 +182,7 @@ public final class PunishmentMenuItems {
             return this.cachedBorder.clone();
         }
 
-        ItemStack border = ItemBuilder.of(material(materialName))
+        ItemStack border = ItemBuilder.of(materialName)
             .name("<" + DARK + "> </" + DARK + ">")
             .build();
         this.cachedBorderMaterial = materialName;
@@ -191,51 +191,46 @@ public final class PunishmentMenuItems {
     }
 
 
-    private Material categoryIcon(PunishmentHistoryFilter filter) {
+    private String categoryIcon(PunishmentHistoryFilter filter) {
         return switch (filter) {
-            case ALL -> Material.BOOK;
-            case BANS -> Material.REDSTONE_BLOCK;
-            case MUTES -> Material.NOTE_BLOCK;
-            case WARNS -> Material.PAPER;
-            case BLACKLISTS -> Material.BARRIER;
+            case ALL -> "BOOK";
+            case BANS -> "REDSTONE_BLOCK";
+            case MUTES -> "NOTE_BLOCK";
+            case WARNS -> "PAPER";
+            case BLACKLISTS -> "BARRIER";
         };
     }
 
-    private Material statusIcon(PunishmentHistoryStatus status) {
+    private String statusIcon(PunishmentHistoryStatus status) {
         return switch (status) {
-            case ALL -> Material.CLOCK;
-            case ACTIVE -> Material.LIME_DYE;
-            case PREVIOUS -> Material.GRAY_DYE;
+            case ALL -> "CLOCK";
+            case ACTIVE -> "LIME_DYE";
+            case PREVIOUS -> "GRAY_DYE";
         };
     }
 
-    private Material selectIcon(PunishmentType type) {
+    private String selectIcon(PunishmentType type) {
         return switch (type) {
-            case BAN -> Material.IRON_AXE;
-            case MUTE -> Material.NOTE_BLOCK;
-            case WARN -> Material.PAPER;
-            case KICK -> Material.IRON_BOOTS;
-            case BLACKLIST -> Material.BARRIER;
+            case BAN -> "IRON_AXE";
+            case MUTE -> "NOTE_BLOCK";
+            case WARN -> "PAPER";
+            case KICK -> "IRON_BOOTS";
+            case BLACKLIST -> "BARRIER";
         };
     }
 
-    private Material historyIcon(PunishmentRecord record) {
+    private String historyIcon(PunishmentRecord record) {
         if (!record.active()) {
-            return Material.GRAY_DYE;
+            return "GRAY_DYE";
         }
 
         return switch (record.type()) {
-            case BAN -> Material.REDSTONE_BLOCK;
-            case MUTE -> Material.NOTE_BLOCK;
-            case WARN -> Material.PAPER;
-            case KICK -> Material.IRON_BOOTS;
-            case BLACKLIST -> Material.BARRIER;
+            case BAN -> "REDSTONE_BLOCK";
+            case MUTE -> "NOTE_BLOCK";
+            case WARN -> "PAPER";
+            case KICK -> "IRON_BOOTS";
+            case BLACKLIST -> "BARRIER";
         };
-    }
-
-    private Material material(String name) {
-        Material material = Material.matchMaterial(name == null ? "STONE" : name);
-        return material == null ? Material.STONE : material;
     }
 
     private String historyName(PunishmentRecord record) {

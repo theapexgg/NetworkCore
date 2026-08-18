@@ -206,11 +206,6 @@ public final class VisibilityNames {
         return service.get().canSee(new CommandSenderView(sender), targetId);
     }
 
-    public static boolean isVanished(UUID targetId) {
-        Optional<VisibilityService> service = service();
-        return service.map(value -> value.isVanished(targetId)).orElse(false);
-    }
-
     public static boolean canContact(CommandSender sender, UUID targetId) {
         Optional<VisibilityService> service = service();
 

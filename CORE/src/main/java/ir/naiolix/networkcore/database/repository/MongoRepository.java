@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 
 public abstract class MongoRepository {
 
+    private final DatabaseManager databaseManager;
     private final MongoCollection<Document> collection;
     private final TaskExecutor executor;
 
@@ -19,7 +20,7 @@ public abstract class MongoRepository {
         TaskExecutor executor,
         String collectionName
     ) {
-        Objects.requireNonNull(databaseManager, "databaseManager");
+        this.databaseManager = Objects.requireNonNull(databaseManager, "databaseManager");
         this.executor = Objects.requireNonNull(executor, "executor");
         this.collection = databaseManager.collection(
             Objects.requireNonNull(collectionName, "collectionName")
@@ -30,11 +31,27 @@ public abstract class MongoRepository {
         return this.collection;
     }
 
+    protected final boolean databaseAvailable() {
+        return this.databaseManager.canAttemptOperations();
+    }
+
     protected final CompletableFuture<Void> runAsync(Runnable operation) {
+        if (!databaseAvailable()) {
+            return CompletableFuture.failedFuture(databaseOfflineException());
+        }
+
         return this.executor.run(operation);
     }
 
     protected final <T> CompletableFuture<T> supplyAsync(Callable<T> operation) {
+        if (!databaseAvailable()) {
+            return CompletableFuture.failedFuture(databaseOfflineException());
+        }
+
         return this.executor.supply(operation);
+    }
+
+    private IllegalStateException databaseOfflineException() {
+        return new IllegalStateException("MongoDB is offline.");
     }
 }

@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.maintenance.service;
 
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+
 import ir.naiolix.networkcore.api.maintenance.MaintenanceService;
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessage;
@@ -12,7 +14,6 @@ import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.NetworkCorePlugin;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -125,7 +126,7 @@ public final class MaintenanceServiceImpl implements MaintenanceService {
     private void kickWithoutBypass() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (!bypassed(player)) {
-                player.kick(Component.text("Maintenance mode is active."));
+                PlayerCompat.kick(player, "Maintenance mode is active.");
             }
         }
     }

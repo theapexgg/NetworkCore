@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.grant.message;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.configuration.ConfigurationManager;
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import net.kyori.adventure.text.Component;
@@ -22,7 +24,7 @@ public final class GrantMessageService {
     }
 
     public void send(CommandSender sender, String template) {
-        sender.sendMessage(component(placeholders(sender, prefix() + template)));
+        LegacyText.send(sender, component(placeholders(sender, prefix() + template)));
     }
 
     public void send(CommandSender sender, String template, Map<String, String> placeholders) {
@@ -32,7 +34,7 @@ public final class GrantMessageService {
             parsed = parsed.replace("{" + entry.getKey() + "}", entry.getValue());
         }
 
-        sender.sendMessage(component(placeholders(sender, parsed)));
+        LegacyText.send(sender, component(placeholders(sender, parsed)));
     }
 
     public String describe(Instant expiresAt) {

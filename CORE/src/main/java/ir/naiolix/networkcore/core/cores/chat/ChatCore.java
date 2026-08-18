@@ -13,7 +13,6 @@ import ir.naiolix.networkcore.core.cores.chat.service.ChatFormatService;
 import ir.naiolix.networkcore.core.cores.chat.service.ChatService;
 import ir.naiolix.networkcore.core.cores.chat.service.ChatStateService;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
-import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.punishment.PunishmentCore;
 import ir.naiolix.networkcore.core.result.CoreLoadResult;
 import ir.naiolix.networkcore.core.result.CoreReloadResult;
@@ -53,7 +52,6 @@ public final class ChatCore extends Core {
         this.chatService = new ChatService(
             context().plugin(),
             NetworkCore.getInstance().service(),
-            PlayerCore.getInstance().players(),
             context().hooks().luckPerms(),
             PunishmentCore.getInstance().muteQuery(),
             context().frequency(),

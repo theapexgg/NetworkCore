@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.travel.menu;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.configuration.settings.travel.TravelSettings;
 import ir.naiolix.networkcore.core.cores.travel.model.HomeRecord;
@@ -91,7 +93,7 @@ public final class TravelMenuService implements Listener {
         Inventory inventory = Bukkit.createInventory(
             holder,
             TravelMenuLayout.SIZE,
-            this.miniMessage.deserialize(type == TravelMenuType.HOMES
+            LegacyText.inventoryTitle(type == TravelMenuType.HOMES
                 ? "<dark_gray>Homes</dark_gray>"
                 : "<dark_gray>Warps</dark_gray>")
         );

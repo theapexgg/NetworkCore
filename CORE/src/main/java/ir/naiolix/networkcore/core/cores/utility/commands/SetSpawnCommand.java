@@ -35,7 +35,7 @@ public final class SetSpawnCommand extends BaseUtilityCommand {
         Player player = (Player) sender;
         Location location = player.getLocation();
         World world = player.getWorld();
-        world.setSpawnLocation(location);
+        world.setSpawnLocation(location.getBlockX(), location.getBlockY(), location.getBlockZ());
         messages().send(sender, settings().messages().spawnSet(), Map.of(
             "world", world.getName()
         ));

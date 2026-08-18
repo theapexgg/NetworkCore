@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.player.commands;
 
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+
 import ir.naiolix.networkcore.configuration.settings.player.PlayerSettings;
 import ir.naiolix.networkcore.core.cores.player.message.PlayerMessageService;
 import ir.naiolix.networkcore.libraries.command.SenderType;
@@ -29,7 +31,7 @@ public final class PingCommand extends BasePlayerCommand {
         messageService().send(
             sender,
             settings().messages().ping(),
-            Map.of("ping", Integer.toString(player.getPing()))
+            Map.of("ping", Integer.toString(PlayerCompat.ping(player)))
         );
     }
 

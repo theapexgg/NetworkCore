@@ -57,6 +57,7 @@ public final class ServerHeartbeatService {
     }
 
     private void publish() {
+        this.presenceCache.prune(settings().network().playerCacheTtl());
         ServerIdentity identity = this.networkService.localServer();
         String serverId = resolvedVelocityServerId().orElse(identity.nodeId());
         ServerHeartbeatPayload payload = new ServerHeartbeatPayload(

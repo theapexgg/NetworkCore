@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.report.service;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessage;
 import ir.naiolix.networkcore.api.network.NetworkMessageType;
@@ -179,11 +181,11 @@ public final class ReportServiceImpl implements ReportService {
                 + "<white>" + this.messages.safe(payload.reason()) + "</white>"
         );
 
-        Bukkit.getConsoleSender().sendMessage(component);
+        LegacyText.send(Bukkit.getConsoleSender(), component);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (player.hasPermission("networkcore.reports.receive") || player.isOp()) {
-                player.sendMessage(component);
+                LegacyText.send(player, component);
             }
         }
     }

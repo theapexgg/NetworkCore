@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.mod.model;
 
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -15,9 +17,9 @@ public record StaffModeSnapshot(
 
     public static StaffModeSnapshot capture(Player player) {
         return new StaffModeSnapshot(
-            cloneItems(player.getInventory().getStorageContents()),
+            cloneItems(InventoryCompat.storageContents(player.getInventory())),
             cloneItems(player.getInventory().getArmorContents()),
-            cloneItems(player.getInventory().getExtraContents()),
+            cloneItems(InventoryCompat.extraContents(player.getInventory())),
             player.getGameMode(),
             player.getAllowFlight(),
             player.isFlying()
@@ -25,9 +27,9 @@ public record StaffModeSnapshot(
     }
 
     public void restore(Player player) {
-        player.getInventory().setStorageContents(cloneItems(this.storageContents));
+        InventoryCompat.storageContents(player.getInventory(), cloneItems(this.storageContents));
         player.getInventory().setArmorContents(cloneItems(this.armorContents));
-        player.getInventory().setExtraContents(cloneItems(this.extraContents));
+        InventoryCompat.extraContents(player.getInventory(), cloneItems(this.extraContents));
         player.setGameMode(this.gameMode);
         player.setAllowFlight(this.allowFlight);
         player.setFlying(this.flying && this.allowFlight);

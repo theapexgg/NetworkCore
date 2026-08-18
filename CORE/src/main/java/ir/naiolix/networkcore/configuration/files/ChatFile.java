@@ -49,11 +49,12 @@ public final class ChatFile extends StaticConfig {
     }
 
     public static class FORMAT {
-        public static String PUBLIC_CHAT = "<dark_gray>[</dark_gray>{level}<dark_gray>]</dark_gray> "
-            + "{prefix}{player}{suffix}<dark_gray> » </dark_gray>{message}";
+        public static String PUBLIC_CHAT = "<dark_gray>[<yellow>{server}</yellow><dark_gray>] "
+            + "{prefix}<yellow>{player}</yellow>{suffix}<dark_gray> » </dark_gray>"
+            + "<white>{message}</white>";
         public static String SPY_CHAT = "<dark_gray>[<gold>Spy</gold><dark_gray>] "
-            + "<dark_gray>[</dark_gray>{level}<dark_gray>]</dark_gray> "
-            + "{player} <dark_gray>({server}) » </dark_gray>{message}";
+            + "<yellow>{player}</yellow> <dark_gray>({server}) » </dark_gray>"
+            + "<white>{message}</white>";
         public static String MENTION = "<yellow>{player}</yellow>";
     }
 

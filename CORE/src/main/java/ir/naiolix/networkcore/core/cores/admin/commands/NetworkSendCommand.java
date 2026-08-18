@@ -1,12 +1,6 @@
 package ir.naiolix.networkcore.core.cores.admin.commands;
 
-import ir.naiolix.networkcore.api.network.NetworkChannel;
-import ir.naiolix.networkcore.api.network.NetworkMessageType;
-import ir.naiolix.networkcore.api.network.NetworkService;
-import ir.naiolix.networkcore.api.player.NetworkPlayerSnapshot;
-import ir.naiolix.networkcore.common.payload.NetworkPlayerSendPayload;
-import ir.naiolix.networkcore.common.payload.PayloadCodec;
-import ir.naiolix.networkcore.common.payload.PayloadKind;
+import ir.naiolix.networkcore.core.cores.admin.service.NetworkSendService;
 import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import ir.naiolix.networkcore.libraries.command.AbstractCommand;
@@ -15,7 +9,6 @@ import ir.naiolix.networkcore.libraries.command.SenderType;
 import ir.naiolix.networkcore.libraries.command.annotation.CommandSpec;
 import ir.naiolix.networkcore.libraries.command.suggestion.Suggests;
 import ir.naiolix.networkcore.libraries.command.suggestion.SuggestsBuilder;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.command.CommandSender;
 
 import java.util.List;
@@ -29,12 +22,10 @@ import java.util.Optional;
 )
 public final class NetworkSendCommand extends AbstractCommand {
 
-    private final NetworkService network;
-    private final MiniMessage miniMessage;
+    private final NetworkSendService sends;
 
-    public NetworkSendCommand(NetworkService network) {
-        this.network = network;
-        this.miniMessage = MiniMessage.miniMessage();
+    public NetworkSendCommand(NetworkSendService sends) {
+        this.sends = sends;
     }
 
     @Override
@@ -68,44 +59,14 @@ public final class NetworkSendCommand extends AbstractCommand {
             return;
         }
 
-        Optional<NetworkPlayerSnapshot> player = PlayerCore.getInstance()
-            .players()
-            .findOnline(VisibilityNames.lookupName(arguments.get(0)))
-            .toCompletableFuture()
-            .getNow(Optional.empty());
-
-        if (player.isEmpty()) {
-            send(sender, "<red>That player is not online on the network.</red>");
-            return;
-        }
-
         Optional<String> server = PlayerCore.getInstance().servers().resolveInput(arguments.get(1));
 
         if (server.isEmpty()) {
-            send(sender, "<red>That server is not available.</red>");
+            sender.sendMessage("§cThat server is not available.");
             return;
         }
 
-        NetworkPlayerSendPayload payload = new NetworkPlayerSendPayload(
-            PayloadKind.NETWORK_PLAYER_SEND,
-            player.get().uniqueId().toString(),
-            player.get().name(),
-            server.get(),
-            sender.getName(),
-            System.currentTimeMillis()
-        );
-        this.network.publish(
-            NetworkChannel.PLAYER_STATE,
-            NetworkMessageType.COMMAND,
-            "*",
-            PayloadCodec.encode(payload)
-        );
-        send(sender, "<gray>Sending <yellow>" + safe(VisibilityNames.visibleName(
-            player.get().uniqueId(),
-            player.get().name()
-        )) + "</yellow> to "
-            + "<yellow>" + safe(PlayerCore.getInstance().servers().displayName(server.get()))
-            + "</yellow>.</gray>");
+        this.sends.send(sender, arguments.get(0), server.get());
     }
 
     @Override
@@ -115,14 +76,6 @@ public final class NetworkSendCommand extends AbstractCommand {
 
     @Override
     public void help(CommandSender sender) {
-        send(sender, "<gray>Use <yellow>/send <player> <server></yellow></gray>");
-    }
-
-    private void send(CommandSender sender, String message) {
-        sender.sendMessage(this.miniMessage.deserialize(message));
-    }
-
-    private String safe(String input) {
-        return input == null ? "" : input.replace("<", "\\<");
+        sender.sendMessage("§7Use §e/send <player> <server>§7");
     }
 }

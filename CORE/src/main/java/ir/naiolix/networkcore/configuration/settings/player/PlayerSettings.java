@@ -5,16 +5,12 @@ import java.util.Objects;
 public record PlayerSettings(
     PlayerCommandSettings commands,
     PlayerNetworkSettings network,
-    PlayerMessages messages,
-    PlayerProgressionSettings progression,
-    PlayerTebexSettings tebex
+    PlayerMessages messages
 ) {
 
     public PlayerSettings {
         Objects.requireNonNull(commands, "commands");
         Objects.requireNonNull(network, "network");
         Objects.requireNonNull(messages, "messages");
-        Objects.requireNonNull(progression, "progression");
-        Objects.requireNonNull(tebex, "tebex");
     }
 }

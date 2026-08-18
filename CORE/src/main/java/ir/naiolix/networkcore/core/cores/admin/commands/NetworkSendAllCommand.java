@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.admin.commands;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkService;
@@ -94,7 +96,7 @@ public final class NetworkSendAllCommand extends AbstractCommand {
     }
 
     private void send(CommandSender sender, String message) {
-        sender.sendMessage(this.miniMessage.deserialize(message));
+        LegacyText.send(sender, this.miniMessage.deserialize(message));
     }
 
     private String safe(String input) {

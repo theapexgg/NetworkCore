@@ -6,13 +6,19 @@ dependencies {
     implementation project(':API')
     implementation project(':COMMON')
 
-    compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+    compileOnly 'org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT'
+
+    implementation 'net.kyori:adventure-api:4.17.0'
+    implementation 'net.kyori:adventure-text-minimessage:4.17.0'
+    implementation 'net.kyori:adventure-text-serializer-legacy:4.17.0'
+    implementation 'net.kyori:adventure-text-serializer-plain:4.17.0'
     compileOnly 'net.luckperms:api:5.5'
     compileOnly 'me.clip:placeholderapi:2.11.6'
     compileOnly 'org.apache.logging.log4j:log4j-api:2.24.3'
 
     implementation 'net.j4c0b3y:ConfigAPI-core:1.2.9'
     implementation 'org.mongodb:mongodb-driver-sync:5.9.0'
+    implementation 'org.latencyutils:LatencyUtils:2.0.3'
 }
 
 tasks.named('shadowJar') {
@@ -24,9 +30,12 @@ tasks.named('shadowJar') {
     relocate 'io.netty', 'ir.naiolix.networkcore.libs.netty'
     relocate 'reactor', 'ir.naiolix.networkcore.libs.reactor'
     relocate 'org.reactivestreams', 'ir.naiolix.networkcore.libs.reactivestreams'
+    relocate 'org.LatencyUtils', 'ir.naiolix.networkcore.libs.latencyutils'
+    relocate 'org.HdrHistogram', 'ir.naiolix.networkcore.libs.hdrhistogram'
     relocate 'com.mongodb', 'ir.naiolix.networkcore.libs.mongodb'
     relocate 'org.mongodb', 'ir.naiolix.networkcore.libs.mongodb'
     relocate 'org.bson', 'ir.naiolix.networkcore.libs.bson'
+    relocate 'net.kyori', 'ir.naiolix.networkcore.libs.kyori'
     relocate 'net.j4c0b3y', 'ir.naiolix.networkcore.libs.configapi'
     relocate 'dev.dejvokep.boostedyaml', 'ir.naiolix.networkcore.libs.boostedyaml'
 }

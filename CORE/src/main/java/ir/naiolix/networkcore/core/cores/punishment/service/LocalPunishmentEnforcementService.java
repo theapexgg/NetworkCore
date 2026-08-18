@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.punishment.service;
 
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+
 import ir.naiolix.networkcore.api.punishment.PunishmentType;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentSettings;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
@@ -65,7 +67,7 @@ public final class LocalPunishmentEnforcementService {
     }
 
     public void kick(Player player, ActivePunishment punishment) {
-        Bukkit.getScheduler().runTask(this.plugin, () -> player.kick(
+        Bukkit.getScheduler().runTask(this.plugin, () -> PlayerCompat.kick(player,
             this.messages.component(
                 "<red>{type}</red>\n<gray>Reason: <white>{reason}</white>",
                 Map.of("type", punishment.type().name(), "reason", punishment.reason())

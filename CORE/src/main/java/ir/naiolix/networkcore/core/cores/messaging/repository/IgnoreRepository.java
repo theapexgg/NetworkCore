@@ -36,6 +36,10 @@ public final class IgnoreRepository extends MongoRepository {
     }
 
     public CompletableFuture<Boolean> isIgnoring(UUID viewerId, UUID targetId) {
+        if (!databaseAvailable()) {
+            return CompletableFuture.completedFuture(false);
+        }
+
         return supplyAsync(() -> collection().countDocuments(filter(viewerId, targetId)) > 0L);
     }
 

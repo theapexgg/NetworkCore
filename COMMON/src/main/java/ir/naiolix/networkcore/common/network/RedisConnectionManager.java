@@ -1,6 +1,9 @@
 package ir.naiolix.networkcore.common.network;
 
 import io.lettuce.core.RedisClient;
+import io.lettuce.core.metrics.CommandLatencyRecorder;
+import io.lettuce.core.resource.ClientResources;
+import io.lettuce.core.resource.DefaultClientResources;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
@@ -26,6 +29,7 @@ final class RedisConnectionManager {
     private final AtomicReference<NetworkTransportState> state;
     private final AtomicBoolean connecting;
     private final AtomicBoolean reconnectScheduled;
+    private volatile ClientResources clientResources;
     private volatile RedisClient client;
     private volatile StatefulRedisConnection<String, String> publishing;
     private volatile StatefulRedisPubSubConnection<String, String> subscribing;
@@ -196,8 +200,9 @@ final class RedisConnectionManager {
 
     private void handleFailure(Throwable throwable) {
         closeConnections();
-        this.logger.error("Redis network transport connection failed.");
-        this.logger.print(throwable);
+        this.logger.warning(
+            "Redis network transport is offline; reconnect will retry in the background."
+        );
         scheduleReconnect();
     }
 
@@ -217,7 +222,11 @@ final class RedisConnectionManager {
 
         synchronized (this) {
             if (this.client == null) {
-                this.client = RedisClient.create(this.redisUri);
+                ClientResources resources = DefaultClientResources.builder()
+                    .commandLatencyRecorder(CommandLatencyRecorder.disabled())
+                    .build();
+                this.clientResources = resources;
+                this.client = RedisClient.create(resources, this.redisUri);
             }
 
             return this.client;
@@ -240,8 +249,7 @@ final class RedisConnectionManager {
             }, this.reconnectDelay.get());
         } catch (RuntimeException exception) {
             this.reconnectScheduled.set(false);
-            this.logger.error("Unable to schedule Redis reconnect.");
-            this.logger.print(exception);
+            this.logger.warning("Unable to schedule Redis reconnect.");
         }
     }
 
@@ -259,20 +267,38 @@ final class RedisConnectionManager {
         StatefulRedisPubSubConnection<String, String> subscribeConnection
     ) {
         if (subscribeConnection != null) {
-            subscribeConnection.close();
+            try {
+                subscribeConnection.close();
+            } catch (RuntimeException ignored) {
+            }
         }
 
         if (publishConnection != null) {
-            publishConnection.close();
+            try {
+                publishConnection.close();
+            } catch (RuntimeException ignored) {
+            }
         }
     }
 
     private void shutdownClient() {
         RedisClient currentClient = this.client;
+        ClientResources currentResources = this.clientResources;
         this.client = null;
+        this.clientResources = null;
 
         if (currentClient != null) {
-            currentClient.shutdown();
+            try {
+                currentClient.shutdown();
+            } catch (RuntimeException ignored) {
+            }
+        }
+
+        if (currentResources != null) {
+            try {
+                currentResources.shutdown();
+            } catch (RuntimeException ignored) {
+            }
         }
     }
 }

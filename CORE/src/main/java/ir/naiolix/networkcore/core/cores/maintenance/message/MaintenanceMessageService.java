@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.maintenance.message;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.command.CommandSender;
@@ -19,7 +21,7 @@ public final class MaintenanceMessageService {
     }
 
     public void send(CommandSender sender, String template) {
-        sender.sendMessage(this.miniMessage.deserialize(parse(sender, PREFIX + template)));
+        LegacyText.send(sender, this.miniMessage.deserialize(parse(sender, PREFIX + template)));
     }
 
     public void send(CommandSender sender, String template, Map<String, String> replacements) {

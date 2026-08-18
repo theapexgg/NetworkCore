@@ -326,8 +326,7 @@ public final class NetworkCorePlugin extends JavaPlugin {
             this.punishmentCore.punishments(),
             this.grantCore.grants(),
             this.reportCore.reports(),
-            this.maintenanceCore.maintenance(),
-            this.friendsCore.friends()
+            this.maintenanceCore.maintenance()
         );
         NetworkCoreAPI.install(this.apiServices);
     }

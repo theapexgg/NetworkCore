@@ -92,15 +92,13 @@ public final class SeenCommand extends BasePlayerCommand {
         }
 
         NetworkPlayerActivity activity = result.get();
-        boolean publiclyOnline = activity.online()
-            && VisibilityNames.canSee(sender, activity.uniqueId());
         Map<String, String> replacements = Map.of(
             "player", VisibilityNames.visibleName(activity.uniqueId(), activity.name()),
             "server", PlayerCore.getInstance().servers().displayName(activity.lastKnownServer()),
             "login", messageService().formatInstant(activity.lastLogin()),
             "logout", messageService().formatInstant(activity.lastLogout())
         );
-        String template = publiclyOnline
+        String template = activity.online()
             ? settings().messages().seenOnline()
             : settings().messages().seenOffline();
 

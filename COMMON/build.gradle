@@ -3,6 +3,8 @@ dependencies {
 
     implementation 'com.google.code.gson:gson:2.11.0'
     implementation 'io.lettuce:lettuce-core:7.0.0.RELEASE'
+    implementation 'org.latencyutils:LatencyUtils:2.0.3'
+    implementation 'org.hdrhistogram:HdrHistogram:2.2.2'
 }
 
 jar {

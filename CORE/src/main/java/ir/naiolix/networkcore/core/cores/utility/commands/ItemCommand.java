@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.utility.commands;
 
+import ir.naiolix.networkcore.util.compat.MaterialCompat;
+
 import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.message.UtilityMessageService;
 import ir.naiolix.networkcore.core.cores.utility.service.UtilityTargetResolver;
@@ -38,9 +40,10 @@ public final class ItemCommand extends BaseUtilityCommand {
             return;
         }
 
-        Material material = Material.matchMaterial(arguments.get(0));
+        ItemStack template = MaterialCompat.item(arguments.get(0));
+        Material material = template.getType();
 
-        if (material == null || material.isAir()) {
+        if (MaterialCompat.isAir(template)) {
             messages().send(sender, settings().messages().invalidItem());
             return;
         }
@@ -53,7 +56,7 @@ public final class ItemCommand extends BaseUtilityCommand {
         }
 
         Player player = (Player) sender;
-        give(player, material, amount);
+        give(player, template, amount);
         messages().send(sender, settings().messages().given(), Map.of(
             "player",
             player.getName(),
@@ -69,13 +72,15 @@ public final class ItemCommand extends BaseUtilityCommand {
         messages().send(sender, settings().messages().helpItem());
     }
 
-    private void give(Player player, Material material, int amount) {
+    private void give(Player player, ItemStack template, int amount) {
         int remaining = amount;
-        int maxStack = material.getMaxStackSize();
+        int maxStack = template.getType().getMaxStackSize();
 
         while (remaining > 0) {
             int stackAmount = Math.min(maxStack, remaining);
-            player.getInventory().addItem(new ItemStack(material, stackAmount));
+            ItemStack item = template.clone();
+            item.setAmount(stackAmount);
+            player.getInventory().addItem(item);
             remaining -= stackAmount;
         }
     }

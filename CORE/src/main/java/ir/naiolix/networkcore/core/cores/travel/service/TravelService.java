@@ -2,7 +2,6 @@ package ir.naiolix.networkcore.core.cores.travel.service;
 
 import ir.naiolix.networkcore.configuration.settings.travel.TravelSettings;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
-import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.travel.message.TravelMessageService;
 import ir.naiolix.networkcore.core.cores.travel.model.HomeRecord;
 import ir.naiolix.networkcore.core.cores.travel.model.StoredLocation;
@@ -11,6 +10,7 @@ import ir.naiolix.networkcore.core.cores.travel.model.WarpRecord;
 import ir.naiolix.networkcore.core.cores.travel.repository.HomeRepository;
 import ir.naiolix.networkcore.core.cores.travel.repository.SpawnRepository;
 import ir.naiolix.networkcore.core.cores.travel.repository.WarpRepository;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 import java.util.List;
@@ -188,32 +188,18 @@ public final class TravelService {
             }
 
             if (location.isEmpty()) {
-                // Hub is often 1.8.8 (apexHub) where Travel /setspawn cannot run.
-                // Fall back to configured hub server; apexHub places them on its pad on join.
-                String hubServer = PlayerCore.getInstance().hubServer();
-                if (sameServer(hubServer)) {
-                    this.messages.send(player, settings().messages().spawnNotSet());
-                    return;
-                }
-
-                transferToServer(player, hubServer);
+                this.messages.send(player, settings().messages().spawnNotSet());
                 return;
             }
 
-            StoredLocation stored = location.get();
-            if (!sameServer(stored.server())) {
-                transferToServer(player, stored.server());
-                return;
-            }
-
-            teleport(player, new TravelDestination("Spawn", stored));
+            teleport(player, new TravelDestination("Spawn", location.get()));
         }));
     }
 
     public void teleport(Player player, TravelDestination destination) {
         StoredLocation location = destination.location();
 
-        if (!sameServer(location.server())) {
+        if (!location.server().equalsIgnoreCase(localServer())) {
             this.messages.send(player, settings().messages().differentServer(), Map.of(
                 "server", location.server()
             ));
@@ -221,49 +207,6 @@ public final class TravelService {
         }
 
         this.teleports.teleport(player, destination);
-    }
-
-    /**
-     * Network spawn often lives on hub. Game-server {@code /spawn} must transfer there
-     * (hub join then lands on apexHub's configured spawn) instead of only printing the server name.
-     */
-    private void transferToServer(Player player, String storedServer) {
-        Optional<String> resolved = PlayerCore.getInstance().servers().resolveInput(storedServer);
-
-        if (resolved.isEmpty()) {
-            this.messages.send(player, settings().messages().differentServer(), Map.of(
-                "server", storedServer
-            ));
-            return;
-        }
-
-        String serverId = resolved.get();
-        if (PlayerCore.getInstance().transfers().isCurrentServer(serverId)) {
-            this.messages.send(player, settings().messages().error());
-            return;
-        }
-
-        PlayerCore.getInstance().transfers().request(player, serverId, false);
-        this.messages.send(player, "<gray>Sending you to spawn on <yellow>{server}</yellow><gray>...", Map.of(
-            "server", PlayerCore.getInstance().servers().displayName(serverId)
-        ));
-    }
-
-    private boolean sameServer(String storedServer) {
-        if (storedServer == null || storedServer.isBlank()) {
-            return true;
-        }
-
-        if (storedServer.equalsIgnoreCase(localServer())) {
-            return true;
-        }
-
-        Optional<String> resolvedStored = PlayerCore.getInstance().servers().resolveInput(storedServer);
-        Optional<String> resolvedLocal = PlayerCore.getInstance().servers().resolveInput(localServer());
-
-        return resolvedStored.isPresent()
-            && resolvedLocal.isPresent()
-            && resolvedStored.get().equalsIgnoreCase(resolvedLocal.get());
     }
 
     private String cleanName(String value, String fallback) {

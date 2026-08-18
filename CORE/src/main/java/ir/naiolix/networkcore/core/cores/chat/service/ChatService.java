@@ -1,5 +1,10 @@
 package ir.naiolix.networkcore.core.cores.chat.service;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+import ir.naiolix.networkcore.util.compat.SoundCompat;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessage;
@@ -7,8 +12,6 @@ import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkPublishResult;
 import ir.naiolix.networkcore.api.network.NetworkService;
 import ir.naiolix.networkcore.api.network.NetworkSubscription;
-import ir.naiolix.networkcore.api.player.NetworkPlayerActivity;
-import ir.naiolix.networkcore.api.player.PlayerNetworkService;
 import ir.naiolix.networkcore.common.payload.ChatMessagePayload;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
@@ -25,13 +28,11 @@ import org.bukkit.Bukkit;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -41,7 +42,6 @@ public final class ChatService {
 
     private final NetworkCorePlugin plugin;
     private final NetworkService network;
-    private final PlayerNetworkService players;
     private final LuckPermsHook luckPerms;
     private final MuteQueryService muteQuery;
     private final FrequencyService frequency;
@@ -54,7 +54,6 @@ public final class ChatService {
     public ChatService(
         NetworkCorePlugin plugin,
         NetworkService network,
-        PlayerNetworkService players,
         LuckPermsHook luckPerms,
         MuteQueryService muteQuery,
         FrequencyService frequency,
@@ -65,7 +64,6 @@ public final class ChatService {
     ) {
         this.plugin = plugin;
         this.network = network;
-        this.players = players;
         this.luckPerms = luckPerms;
         this.muteQuery = muteQuery;
         this.frequency = frequency;
@@ -145,7 +143,7 @@ public final class ChatService {
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             for (int index = 0; index < lines; index++) {
-                player.sendMessage(Component.empty());
+                LegacyText.send(player, Component.empty());
             }
         }
 
@@ -187,18 +185,7 @@ public final class ChatService {
         String message,
         ChatSettings current
     ) {
-        return this.players.findActivity(player.getUniqueId())
-            .exceptionally(error -> Optional.empty())
-            .thenCompose(activity -> publish(player, message, current, activity.orElse(null)));
-    }
-
-    private CompletionStage<ChatSendResult> publish(
-        Player player,
-        String message,
-        ChatSettings current,
-        NetworkPlayerActivity activity
-    ) {
-        ChatMessagePayload payload = payload(player, message, current, activity);
+        ChatMessagePayload payload = payload(player, message, current);
         String target = current.policy().globalChat()
             ? "*"
             : this.network.localServer().nodeId();
@@ -222,12 +209,7 @@ public final class ChatService {
         return ChatSendResult.SENT;
     }
 
-    private ChatMessagePayload payload(
-        Player player,
-        String message,
-        ChatSettings current,
-        NetworkPlayerActivity activity
-    ) {
+    private ChatMessagePayload payload(Player player, String message, ChatSettings current) {
         String realPrefix = current.policy().useLuckPermsPrefix()
             ? this.luckPerms.prefix(player.getUniqueId()).orElse("")
             : "";
@@ -236,10 +218,6 @@ public final class ChatService {
             : "";
         String prefix = VisibilityNames.visiblePrefix(player.getUniqueId(), realPrefix);
         String suffix = VisibilityNames.visibleSuffix(player.getUniqueId(), realSuffix);
-        int profileLevel = activity == null ? 1 : Math.max(1, activity.profileLevel());
-        String chatColor = activity == null || activity.globals() == null
-            ? "&f"
-            : activity.globals().chatColor();
 
         return new ChatMessagePayload(
             PayloadKind.CHAT_MESSAGE,
@@ -250,9 +228,7 @@ public final class ChatService {
             prefix,
             suffix,
             message,
-            System.currentTimeMillis(),
-            profileLevel,
-            chatColor == null || chatColor.isBlank() ? "&f" : chatColor
+            System.currentTimeMillis()
         );
     }
 
@@ -269,7 +245,7 @@ public final class ChatService {
 
     private void deliver(ChatMessagePayload payload) {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            player.sendMessage(this.formatter.publicMessage(payload, player));
+            LegacyText.send(player, this.formatter.publicMessage(payload, player));
             playMention(player, payload);
             deliverSpy(player, payload);
         }
@@ -284,7 +260,7 @@ public final class ChatService {
             return;
         }
 
-        player.sendMessage(this.formatter.spyMessage(payload));
+        LegacyText.send(player, this.formatter.spyMessage(payload));
     }
 
     private void playMention(Player player, ChatMessagePayload payload) {
@@ -297,7 +273,10 @@ public final class ChatService {
         }
 
         Sound sound = resolveMentionSound();
-        player.playSound(player.getLocation(), sound, 1.0F, 1.2F);
+
+        if (sound != null) {
+            player.playSound(player.getLocation(), sound, 1.0F, 1.2F);
+        }
     }
 
     private AntiSwearResult filterSwear(Player player, String message, ChatSettings current) {
@@ -344,7 +323,7 @@ public final class ChatService {
     private String chatName(Player player) {
         return VisibilityNames.visibleName(
             player.getUniqueId(),
-            PlainTextComponentSerializer.plainText().serialize(player.displayName())
+            PlayerCompat.displayName(player)
         );
     }
 
@@ -357,11 +336,8 @@ public final class ChatService {
     }
 
     private Sound resolveMentionSound() {
-        try {
-            return Sound.valueOf(this.settings.get().policy().mentionSoundName());
-        } catch (RuntimeException exception) {
-            return Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
-        }
+        Sound sound = SoundCompat.find(this.settings.get().policy().mentionSoundName());
+        return sound == null ? SoundCompat.mentionFallback() : sound;
     }
 
     private Duration slowRemaining(Player player, ChatSettings current) {

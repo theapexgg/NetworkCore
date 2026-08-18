@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.report.message;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -20,11 +22,11 @@ public final class ReportMessageService {
     }
 
     public void send(CommandSender sender, String template) {
-        sender.sendMessage(component(sender, template));
+        LegacyText.send(sender, component(sender, template));
     }
 
     public void send(CommandSender sender, String template, Map<String, String> replacements) {
-        sender.sendMessage(component(sender, apply(template, replacements)));
+        LegacyText.send(sender, component(sender, apply(template, replacements)));
     }
 
     public Component component(String template) {

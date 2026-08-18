@@ -1,17 +1,18 @@
 package ir.naiolix.networkcore.core.cores.admin.commands;
+
+import ir.naiolix.networkcore.util.compat.LegacyText;
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkService;
-import ir.naiolix.networkcore.api.player.NetworkPlayerSnapshot;
 import ir.naiolix.networkcore.api.server.NetworkServerSnapshot;
 import ir.naiolix.networkcore.api.staff.StaffChannel;
-import ir.naiolix.networkcore.common.payload.NetworkPlayerSendPayload;
 import ir.naiolix.networkcore.common.payload.NetworkServerSendAllPayload;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.core.cores.admin.service.NetworkBroadcastService;
 import ir.naiolix.networkcore.core.cores.admin.service.NetworkDiagnosticsService;
+import ir.naiolix.networkcore.core.cores.admin.service.NetworkSendService;
 import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.staff.StaffCore;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
@@ -44,16 +45,19 @@ public final class NetworkAdminCommand extends AbstractCommand {
     private final NetworkCorePlugin plugin;
     private final NetworkService network;
     private final NetworkBroadcastService broadcasts;
+    private final NetworkSendService sends;
     private final NetworkDiagnosticsService diagnostics;
     private final MiniMessage miniMessage;
     public NetworkAdminCommand(
         NetworkCorePlugin plugin,
         NetworkService network,
-        NetworkBroadcastService broadcasts
+        NetworkBroadcastService broadcasts,
+        NetworkSendService sends
     ) {
         this.plugin = plugin;
         this.network = network;
         this.broadcasts = broadcasts;
+        this.sends = sends;
         this.diagnostics = new NetworkDiagnosticsService(network);
         this.miniMessage = MiniMessage.miniMessage();
     }
@@ -71,7 +75,6 @@ public final class NetworkAdminCommand extends AbstractCommand {
                 "alert",
                 "diagnostics",
                 "players",
-                "import-apex",
                 "reload",
                 "help"
             ));
@@ -90,9 +93,6 @@ public final class NetworkAdminCommand extends AbstractCommand {
 
         if (arguments.size() == 2 && action.equals("sendall")) {
             suggestServers(builder, 2);
-        }
-        if (arguments.size() == 2 && action.equals("import-apex")) {
-            builder.addSuggests(2, List.of("apexcore", "confirm"));
         }
 
         return builder.build();
@@ -116,7 +116,6 @@ public final class NetworkAdminCommand extends AbstractCommand {
             case "sendall" -> handleSendAll(sender, arguments);
             case "diagnostics" -> sendDiagnostics(sender);
             case "players" -> sendPlayers(sender);
-            case "import-apex" -> handleImportApex(sender, arguments);
             case "reload" -> handleReload(sender);
             case "help" -> help(sender);
             default -> failed(sender, arguments, Failed.INVALID_ARGUMENT);
@@ -132,7 +131,7 @@ public final class NetworkAdminCommand extends AbstractCommand {
     @Override
     public void help(CommandSender sender) {
         send(sender, "<gray>Use <yellow>/network <action></yellow>."
-            + " <dark_gray>Actions: status, info, send, broadcast, import-apex, reload.</dark_gray>");
+            + " <dark_gray>Actions: status, info, send, broadcast, reload.</dark_gray>");
     }
 
     private void sendStatus(CommandSender sender) {
@@ -212,18 +211,6 @@ public final class NetworkAdminCommand extends AbstractCommand {
             return;
         }
 
-        String playerName = VisibilityNames.lookupName(arguments.get(1));
-        Optional<NetworkPlayerSnapshot> player = PlayerCore.getInstance()
-            .players()
-            .findOnline(playerName)
-            .toCompletableFuture()
-            .getNow(Optional.empty());
-
-        if (player.isEmpty()) {
-            send(sender, "<red>That player is not online on the network.</red>");
-            return;
-        }
-
         Optional<String> server = PlayerCore.getInstance().servers().resolveInput(arguments.get(2));
 
         if (server.isEmpty()) {
@@ -231,13 +218,7 @@ public final class NetworkAdminCommand extends AbstractCommand {
             return;
         }
 
-        publishPlayerSend(sender, player.get(), server.get());
-        send(sender, "<gray>Sending <yellow>" + safe(VisibilityNames.visibleName(
-            player.get().uniqueId(),
-            player.get().name()
-        )) + "</yellow> to "
-            + "<yellow>" + safe(PlayerCore.getInstance().servers().displayName(server.get()))
-            + "</yellow>.</gray>");
+        this.sends.send(sender, arguments.get(1), server.get());
     }
 
     private void handleSendAll(CommandSender sender, List<String> arguments) {
@@ -272,53 +253,6 @@ public final class NetworkAdminCommand extends AbstractCommand {
             + "</yellow>.</gray>");
     }
 
-    private void handleImportApex(CommandSender sender, List<String> arguments) {
-        if (!sender.hasPermission("networkcore.network.import")) {
-            send(sender, "<red>You do not have permission to import Apex players.</red>");
-            return;
-        }
-
-        String database = this.plugin.configuration().playerSettings()
-            .progression()
-            .apexImportDatabase();
-        boolean confirmed = false;
-        if (arguments.size() >= 2) {
-            String second = arguments.get(1).trim();
-            if (second.equalsIgnoreCase("confirm")) {
-                confirmed = true;
-            } else {
-                database = second;
-                confirmed = arguments.size() >= 3
-                    && arguments.get(2).equalsIgnoreCase("confirm");
-            }
-        }
-
-        if (!confirmed) {
-            send(sender, "<gray>This imports Apex <yellow>" + safe(database)
-                + ".players</yellow> into NetworkCore (presence + profileXp).</gray>");
-            send(sender, "<gray>Run <yellow>/network import-apex "
-                + safe(database) + " confirm</yellow> to proceed.</gray>");
-            return;
-        }
-
-        send(sender, "<gray>Importing Apex players from <yellow>"
-            + safe(database) + "</yellow>...</gray>");
-        PlayerCore.getInstance().imports().importAll(database).whenComplete((result, error) -> {
-            this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
-                if (error != null) {
-                    send(sender, "<red>Import failed: "
-                        + safe(error.getMessage()) + "</red>");
-                    return;
-                }
-                send(sender, "<gray>Import complete from <yellow>"
-                    + safe(result.sourceDatabase()) + "</yellow>: "
-                    + "<white>" + result.imported() + "</white> imported, "
-                    + "<white>" + result.failed() + "</white> failed, "
-                    + "<white>" + result.scanned() + "</white> scanned.</gray>");
-            });
-        });
-    }
-
     private void handleReload(CommandSender sender) {
         this.plugin.reload();
         send(sender, "<gray>Safe configuration reloaded.</gray>");
@@ -330,27 +264,6 @@ public final class NetworkAdminCommand extends AbstractCommand {
 
     private void sendPlayers(CommandSender sender) {
         this.diagnostics.playerLines().forEach(line -> send(sender, line));
-    }
-
-    private void publishPlayerSend(
-        CommandSender sender,
-        NetworkPlayerSnapshot player,
-        String targetServer
-    ) {
-        NetworkPlayerSendPayload payload = new NetworkPlayerSendPayload(
-            PayloadKind.NETWORK_PLAYER_SEND,
-            player.uniqueId().toString(),
-            player.name(),
-            targetServer,
-            sender.getName(),
-            System.currentTimeMillis()
-        );
-        this.network.publish(
-            NetworkChannel.PLAYER_STATE,
-            NetworkMessageType.COMMAND,
-            "*",
-            PayloadCodec.encode(payload)
-        );
     }
 
     private void suggestPlayers(SuggestsBuilder builder, int index) {
@@ -421,7 +334,6 @@ public final class NetworkAdminCommand extends AbstractCommand {
             case "sendall" -> "<gray>Use <yellow>/network sendall <server></yellow>.";
             case "broadcast" -> "<gray>Use <yellow>/network broadcast <message></yellow>.";
             case "alert" -> "<gray>Use <yellow>/network alert <message></yellow>.";
-            case "import-apex" -> "<gray>Use <yellow>/network import-apex [database] confirm</yellow>.";
             case "reload" -> "<gray>Use <yellow>/network reload</yellow>.";
             case "players" -> "<gray>Use <yellow>/network players</yellow>.";
             case "diagnostics" -> "<gray>Use <yellow>/network diagnostics</yellow>.";
@@ -430,7 +342,7 @@ public final class NetworkAdminCommand extends AbstractCommand {
     }
 
     private void send(CommandSender sender, String message) {
-        sender.sendMessage(this.miniMessage.deserialize(message));
+        LegacyText.send(sender, this.miniMessage.deserialize(message));
     }
 
     private String rounded(double value) {

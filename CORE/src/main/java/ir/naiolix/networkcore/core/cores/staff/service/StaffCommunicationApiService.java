@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.staff.service;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessage;
@@ -196,18 +198,18 @@ public final class StaffCommunicationApiService implements StaffCommunicationSer
     }
 
     private void sendToReceivers(Component component, String permission) {
-        Bukkit.getConsoleSender().sendMessage(component);
+        LegacyText.send(Bukkit.getConsoleSender(), component);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (canReceive(player, permission)) {
-                player.sendMessage(component);
+                LegacyText.send(player, component);
             }
         }
     }
 
 
     private void sendToTransferReceivers(Component component) {
-        Bukkit.getConsoleSender().sendMessage(component);
+        LegacyText.send(Bukkit.getConsoleSender(), component);
         String staffPermission = this.settings.get().commands().receiveStaffPermission();
         String alertPermission = this.settings.get().commands().receiveAlertPermission();
         String adminPermission = this.settings.get().commands().receiveAdminPermission();
@@ -216,13 +218,13 @@ public final class StaffCommunicationApiService implements StaffCommunicationSer
             if (canReceive(player, staffPermission)
                 || canReceive(player, alertPermission)
                 || canReceive(player, adminPermission)) {
-                player.sendMessage(component);
+                LegacyText.send(player, component);
             }
         }
     }
 
     public void sendLocal(CommandSender sender, String template) {
-        sender.sendMessage(this.renderer.simple(template));
+        LegacyText.send(sender, this.renderer.simple(template));
     }
 
     public void sendLocal(
@@ -230,7 +232,7 @@ public final class StaffCommunicationApiService implements StaffCommunicationSer
         String template,
         Map<String, String> replacements
     ) {
-        sender.sendMessage(this.renderer.simple(template, replacements));
+        LegacyText.send(sender, this.renderer.simple(template, replacements));
     }
 
     public String serverDisplayName(String serverId) {

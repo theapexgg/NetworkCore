@@ -9,8 +9,6 @@ public record ChatMessagePayload(
     String prefix,
     String suffix,
     String message,
-    long timestamp,
-    int profileLevel,
-    String chatColor
+    long timestamp
 ) {
 }

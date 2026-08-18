@@ -4,8 +4,8 @@ import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.libraries.command.AbstractCommand;
 import ir.naiolix.networkcore.libraries.command.permission.CommandPermissionService;
 import ir.naiolix.networkcore.logger.Logger;
-import org.bukkit.Bukkit;
 import org.bukkit.command.CommandMap;
+import ir.naiolix.networkcore.util.compat.CommandMapCompat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +37,7 @@ public final class CommandRegistry {
         List<String> configuredAliases,
         String configuredPermission
     ) {
-        CommandMap commandMap = Bukkit.getCommandMap();
+        CommandMap commandMap = CommandMapCompat.commandMap();
         List<String> aliases = configuredAliases.isEmpty()
             ? command.metadata().aliases()
             : List.copyOf(configuredAliases);
@@ -54,7 +54,7 @@ public final class CommandRegistry {
     }
 
     public void unregisterAll() {
-        CommandMap commandMap = Bukkit.getCommandMap();
+        CommandMap commandMap = CommandMapCompat.commandMap();
 
         for (DynamicBukkitCommand command : this.registered) {
             command.unregister(commandMap);

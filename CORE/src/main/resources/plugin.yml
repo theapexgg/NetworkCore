@@ -1,7 +1,6 @@
 name: NetworkCore
 version: 1.0-Beta
 main: ir.naiolix.networkcore.NetworkCorePlugin
-api-version: '1.21.11'
 author: Naiolix
 depend:
   - LuckPerms

@@ -1,13 +1,12 @@
 package ir.naiolix.networkcore.core.cores.friends;
 
-import ir.naiolix.networkcore.api.friends.FriendsService;
 import ir.naiolix.networkcore.core.base.Core;
 import ir.naiolix.networkcore.core.context.CoreContext;
 import ir.naiolix.networkcore.core.cores.friends.commands.FriendsCommand;
 import ir.naiolix.networkcore.core.cores.friends.message.FriendMessageService;
-import ir.naiolix.networkcore.core.cores.friends.placeholder.FriendsPlaceholderExpansion;
 import ir.naiolix.networkcore.core.cores.friends.repository.FriendRepository;
-import ir.naiolix.networkcore.core.cores.friends.service.FriendsServiceImpl;
+import ir.naiolix.networkcore.core.cores.friends.service.FriendNotificationService;
+import ir.naiolix.networkcore.core.cores.friends.service.FriendService;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
 import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.result.CoreLoadResult;
@@ -19,8 +18,8 @@ import java.util.List;
 public final class FriendsCore extends Core {
 
     private FriendRepository repository;
-    private FriendsServiceImpl service;
-    private FriendsPlaceholderExpansion placeholders;
+    private FriendService service;
+    private FriendNotificationService notifications;
 
     public FriendsCore(CoreContext context) {
         super("friends", context);
@@ -30,18 +29,23 @@ public final class FriendsCore extends Core {
     public CoreLoadResult load() {
         this.repository = new FriendRepository(context().database(), context().executor());
         this.repository.ensureIndexes();
-        this.service = new FriendsServiceImpl(
-            this.repository,
-            PlayerCore.getInstance().players(),
-            NetworkCore.getInstance().service()
-        );
-        this.service.start();
+        this.service = new FriendService(this.repository, PlayerCore.getInstance().players());
         FriendMessageService messages = new FriendMessageService(context().configuration());
+        this.notifications = new FriendNotificationService(
+            context().plugin(),
+            NetworkCore.getInstance().service(),
+            messages
+        );
+        this.notifications.start();
         context().commands().register(
-            new FriendsCommand(context().plugin(), this.service, messages),
+            new FriendsCommand(
+                context().plugin(),
+                this.service,
+                messages,
+                this.notifications
+            ),
             List.of("friend", "f")
         );
-        this.placeholders = FriendsPlaceholderExpansion.register(this.service);
         return CoreLoadResult.success(name());
     }
 
@@ -52,19 +56,13 @@ public final class FriendsCore extends Core {
 
     @Override
     public CoreShutdownResult shutdown() {
-        if (this.placeholders != null) {
-            this.placeholders.unregisterQuietly();
-            this.placeholders = null;
+        if (this.notifications != null) {
+            this.notifications.stop();
+            this.notifications = null;
         }
-        if (this.service != null) {
-            this.service.stop();
-        }
+
         this.service = null;
         this.repository = null;
         return CoreShutdownResult.success(name());
-    }
-
-    public FriendsService friends() {
-        return this.service;
     }
 }

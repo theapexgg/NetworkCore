@@ -1,6 +1,6 @@
 package ir.naiolix.networkcore.core.cores.punishment.listener;
 
-import io.papermc.paper.event.player.AsyncChatEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import ir.naiolix.networkcore.api.punishment.PunishmentType;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentSettings;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
@@ -41,7 +41,7 @@ public final class PunishmentListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onChat(AsyncChatEvent event) {
+    public void onChat(AsyncPlayerChatEvent event) {
         if (!this.settings.get().policy().blockChatWhenMuted()) {
             return;
         }

@@ -48,6 +48,7 @@ import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityService;
 import ir.naiolix.networkcore.core.cores.utility.visibility.disguise.DisguiseRankProvider;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityListener;
 import ir.naiolix.networkcore.core.cores.utility.visibility.menu.VisibilityMenuService;
+import ir.naiolix.networkcore.core.cores.utility.visibility.placeholder.VisibilityPlaceholderExpansion;
 import ir.naiolix.networkcore.core.cores.utility.visibility.repository.VisibilityRepository;
 import ir.naiolix.networkcore.core.cores.utility.commands.DisguiseCommand;
 import ir.naiolix.networkcore.core.cores.utility.commands.VanishCommand;
@@ -67,6 +68,7 @@ import ir.naiolix.networkcore.core.result.CoreLoadResult;
 import ir.naiolix.networkcore.core.result.CoreReloadResult;
 import ir.naiolix.networkcore.core.result.CoreShutdownResult;
 import ir.naiolix.networkcore.libraries.command.AbstractCommand;
+import org.bukkit.Bukkit;
 import org.bukkit.event.HandlerList;
 
 public final class UtilityCore extends Core {
@@ -85,6 +87,7 @@ public final class UtilityCore extends Core {
     private VisibilityRepository visibilityRepository;
     private VisibilityMenuService visibilityMenus;
     private VisibilityListener visibilityListener;
+    private VisibilityPlaceholderExpansion visibilityPlaceholders;
     private UtilityListener listener;
 
     public UtilityCore(CoreContext context) {
@@ -131,6 +134,7 @@ public final class UtilityCore extends Core {
             this.disguiseRanks
         );
         this.visibility.start();
+        registerVisibilityPlaceholders();
         this.visibilityMenus = new VisibilityMenuService(
             context().plugin(),
             this::settings,
@@ -186,6 +190,11 @@ public final class UtilityCore extends Core {
             this.visibilityMenus = null;
         }
 
+        if (this.visibilityPlaceholders != null) {
+            this.visibilityPlaceholders.unregister();
+            this.visibilityPlaceholders = null;
+        }
+
         if (this.visibility != null) {
             this.visibility.stop();
             this.visibility = null;
@@ -214,6 +223,18 @@ public final class UtilityCore extends Core {
 
     public VisibilityService visibility() {
         return this.visibility;
+    }
+
+    private void registerVisibilityPlaceholders() {
+        if (!Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            return;
+        }
+
+        this.visibilityPlaceholders = new VisibilityPlaceholderExpansion(this.visibility);
+
+        if (!this.visibilityPlaceholders.register()) {
+            this.visibilityPlaceholders = null;
+        }
     }
 
     private void registerCommands() {

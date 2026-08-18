@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.mod.listener;
 
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+
 import ir.naiolix.networkcore.configuration.settings.mod.ModSettings;
 import ir.naiolix.networkcore.core.cores.mod.message.ModMessageService;
 import ir.naiolix.networkcore.core.cores.mod.menus.ModTargetMenuHolder;
@@ -168,7 +170,7 @@ public final class StaffModeListener implements Listener {
             return;
         }
 
-        ItemStack item = staff.getInventory().getItemInMainHand();
+        ItemStack item = InventoryCompat.mainHand(staff.getInventory());
         Optional<StaffModeAction> action = this.itemService.action(item);
 
         if (action.isEmpty()) {

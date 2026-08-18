@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.utility.commands;
 
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+
 import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.message.UtilityMessageService;
 import ir.naiolix.networkcore.core.cores.utility.service.UtilityTargetResolver;
@@ -11,8 +13,6 @@ import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.Damageable;
-import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +40,7 @@ public final class RepairCommand extends BaseUtilityCommand {
         String mode = arguments.isEmpty() ? "hand" : arguments.get(0).toLowerCase();
         int repaired = "all".equals(mode)
             ? repairAll(player)
-            : repair(player.getInventory().getItemInMainHand());
+            : repair(InventoryCompat.mainHand(player.getInventory()));
 
         if (repaired <= 0) {
             messages().send(sender, settings().messages().nothingToRepair());
@@ -84,14 +84,11 @@ public final class RepairCommand extends BaseUtilityCommand {
             return 0;
         }
 
-        ItemMeta meta = item.getItemMeta();
-
-        if (!(meta instanceof Damageable damageable) || !damageable.hasDamage()) {
+        if (item.getType().getMaxDurability() <= 0 || item.getDurability() <= 0) {
             return 0;
         }
 
-        damageable.setDamage(0);
-        item.setItemMeta(meta);
+        item.setDurability((short) 0);
         return 1;
     }
 }

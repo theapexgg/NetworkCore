@@ -1,5 +1,8 @@
 package ir.naiolix.networkcore.core.cores.utility.commands;
 
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+import ir.naiolix.networkcore.util.compat.EnchantmentCompat;
+
 import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.message.UtilityMessageService;
 import ir.naiolix.networkcore.core.cores.utility.service.UtilityTargetResolver;
@@ -7,14 +10,12 @@ import ir.naiolix.networkcore.libraries.command.Failed;
 import ir.naiolix.networkcore.libraries.command.SenderType;
 import ir.naiolix.networkcore.libraries.command.annotation.CommandSpec;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -56,7 +57,7 @@ public final class EnchantCommand extends BaseUtilityCommand {
         }
 
         Player player = (Player) sender;
-        ItemStack item = player.getInventory().getItemInMainHand();
+        ItemStack item = InventoryCompat.mainHand(player.getInventory());
 
         if (item.getType() == Material.AIR) {
             messages().send(sender, settings().messages().invalidItem());
@@ -78,8 +79,7 @@ public final class EnchantCommand extends BaseUtilityCommand {
     }
 
     private Enchantment findEnchantment(String input) {
-        String key = input.toLowerCase(Locale.ROOT).replace(' ', '_');
-        return Enchantment.getByKey(NamespacedKey.minecraft(key));
+        return EnchantmentCompat.find(input);
     }
 
     private int parseLevel(String input) {

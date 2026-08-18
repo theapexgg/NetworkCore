@@ -1,5 +1,9 @@
 package ir.naiolix.networkcore.core.cores.mod.menus;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.configuration.settings.mod.ModSettings;
 import ir.naiolix.networkcore.core.cores.mod.message.ModMessageService;
@@ -71,9 +75,7 @@ public final class ModTargetMenuService implements Listener {
         }
 
         ModTargetMenuHolder holder = new ModTargetMenuHolder(viewer.getUniqueId());
-        Inventory inventory = Bukkit.createInventory(holder, SIZE, this.miniMessage.deserialize(
-            title(action)
-        ));
+        Inventory inventory = Bukkit.createInventory(holder, SIZE, LegacyText.inventoryTitle(title(action)));
         holder.inventory(inventory);
         this.sessions.put(viewer.getUniqueId(), new ModTargetMenuSession(action));
         viewer.openInventory(inventory);
@@ -217,7 +219,7 @@ public final class ModTargetMenuService implements Listener {
     }
 
     private void renderFrame(Inventory inventory) {
-        ItemStack border = ItemBuilder.of(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack border = ItemBuilder.of("GRAY_STAINED_GLASS_PANE")
             .name("<gray> </gray>")
             .build();
         int bottom = inventory.getSize() - 9;
@@ -230,9 +232,9 @@ public final class ModTargetMenuService implements Listener {
     }
 
     private ItemStack header(StaffModeAction action, int page) {
-        Material material = action == StaffModeAction.FREEZE
-            ? Material.PACKED_ICE
-            : Material.SPYGLASS;
+        String material = action == StaffModeAction.FREEZE
+            ? "PACKED_ICE"
+            : "SPYGLASS";
         return ItemBuilder.of(material)
             .name("<gold><bold>" + display(action) + "</bold></gold>")
             .lore("<gray>Select an online player.</gray>")
@@ -241,7 +243,7 @@ public final class ModTargetMenuService implements Listener {
     }
 
     private ItemStack search(StaffModeAction action) {
-        return ItemBuilder.of(Material.OAK_SIGN)
+        return ItemBuilder.of("OAK_SIGN")
             .name("<yellow>Search Player</yellow>")
             .lore("<gray>Click for the search command format.</gray>")
             .lore("<gray>Use <white>/" + command(action) + " <player></white>.</gray>")
@@ -249,7 +251,7 @@ public final class ModTargetMenuService implements Listener {
     }
 
     private ItemStack head(Player player, StaffModeAction action) {
-        ItemStack item = ItemBuilder.of(Material.PLAYER_HEAD)
+        ItemStack item = ItemBuilder.of("PLAYER_HEAD")
             .name("<yellow>" + safe(VisibilityNames.visibleName(
                 player.getUniqueId(),
                 player.getName()
@@ -257,13 +259,13 @@ public final class ModTargetMenuService implements Listener {
             .lore("<gray>Click to " + command(action) + " this player.</gray>")
             .build();
         SkullMeta meta = (SkullMeta) item.getItemMeta();
-        meta.setOwningPlayer(player);
+        PlayerCompat.skullOwner(meta, player);
         item.setItemMeta(meta);
         return item;
     }
 
     private ItemStack empty() {
-        return ItemBuilder.of(Material.GRAY_DYE)
+        return ItemBuilder.of("GRAY_DYE")
             .name("<gray>No Players</gray>")
             .lore(settings().messages().selectorEmpty())
             .build();

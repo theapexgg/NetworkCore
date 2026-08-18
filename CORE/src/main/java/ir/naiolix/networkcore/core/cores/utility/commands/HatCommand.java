@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.utility.commands;
 
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+
 import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.message.UtilityMessageService;
 import ir.naiolix.networkcore.core.cores.utility.service.UtilityTargetResolver;
@@ -32,7 +34,7 @@ public final class HatCommand extends BaseUtilityCommand {
     @Override
     public void executeUtility(CommandSender sender, List<String> arguments) {
         Player player = (Player) sender;
-        ItemStack hand = player.getInventory().getItemInMainHand();
+        ItemStack hand = InventoryCompat.mainHand(player.getInventory());
 
         if (hand == null || hand.getType() == Material.AIR) {
             messages().send(sender, settings().messages().hatEmpty());
@@ -41,7 +43,7 @@ public final class HatCommand extends BaseUtilityCommand {
 
         ItemStack helmet = player.getInventory().getHelmet();
         player.getInventory().setHelmet(hand.clone());
-        player.getInventory().setItemInMainHand(helmet);
+        InventoryCompat.mainHand(player.getInventory(), helmet);
         messages().send(sender, settings().messages().hat());
     }
 

@@ -12,8 +12,11 @@ import ir.naiolix.networkcore.logger.Logger;
 import org.bson.Document;
 import org.bson.UuidRepresentation;
 
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -62,16 +65,6 @@ public final class DatabaseManager {
         return current.getCollection(name);
     }
 
-    public MongoDatabase database(String name) {
-        MongoClient currentClient = this.client;
-
-        if (currentClient == null) {
-            throw new IllegalStateException("MongoDB has not been initialized.");
-        }
-
-        return currentClient.getDatabase(name);
-    }
-
     public DatabaseState state() {
         return this.state.get();
     }
@@ -82,6 +75,20 @@ public final class DatabaseManager {
 
     public MongoSettings settings() {
         return this.settings;
+    }
+
+    public boolean canAttemptOperations() {
+        DatabaseState currentState = this.state.get();
+
+        if (currentState == DatabaseState.STOPPED || this.database == null) {
+            return false;
+        }
+
+        if (currentState == DatabaseState.ONLINE || this.lastSuccessfulPing != null) {
+            return true;
+        }
+
+        return canOpenSocketToConfiguredHost();
     }
 
     public void shutdown() {
@@ -98,7 +105,13 @@ public final class DatabaseManager {
         this.database = null;
 
         if (currentClient != null) {
-            currentClient.close();
+            try {
+                currentClient.close();
+            } catch (Throwable throwable) {
+                this.logger.warning(
+                    "MongoDB client close failed after the connection was already stopping."
+                );
+            }
         }
     }
 
@@ -146,17 +159,123 @@ public final class DatabaseManager {
         }
 
         try {
+            if (!canOpenSocketToConfiguredHost()) {
+                markOffline();
+                return;
+            }
+
             current.runCommand(new Document("ping", 1));
+
+            if (this.state.get() == DatabaseState.STOPPED) {
+                return;
+            }
+
             this.lastSuccessfulPing = Instant.now();
 
             if (this.state.getAndSet(DatabaseState.ONLINE) != DatabaseState.ONLINE) {
                 this.logger.info("MongoDB connection is online.");
             }
         } catch (RuntimeException exception) {
-            if (this.state.getAndSet(DatabaseState.OFFLINE) != DatabaseState.OFFLINE) {
-                this.logger.error("MongoDB connection is offline.");
-                this.logger.print(exception);
-            }
+            markOffline();
         }
     }
+
+    private void markOffline() {
+        if (this.state.get() == DatabaseState.STOPPED) {
+            return;
+        }
+
+        if (this.state.getAndSet(DatabaseState.OFFLINE) != DatabaseState.OFFLINE) {
+            this.logger.warning(
+                "MongoDB connection is offline; database-backed features will wait for reconnect."
+            );
+        }
+    }
+
+    private boolean canOpenSocketToConfiguredHost() {
+        List<String> hosts;
+
+        try {
+            hosts = new ConnectionString(this.settings.uri()).getHosts();
+        } catch (RuntimeException exception) {
+            return true;
+        }
+
+        if (hosts == null || hosts.isEmpty()) {
+            return true;
+        }
+
+        for (String hostEntry : hosts) {
+            if (canOpenSocket(hostEntry)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private boolean canOpenSocket(String hostEntry) {
+        HostAndPort target = parseHost(hostEntry);
+
+        if (target == null) {
+            return true;
+        }
+
+        try (Socket socket = new Socket()) {
+            socket.connect(
+                new InetSocketAddress(target.host(), target.port()),
+                (int) this.settings.connectTimeout().toMillis()
+            );
+            return true;
+        } catch (RuntimeException exception) {
+            return true;
+        } catch (Exception exception) {
+            return false;
+        }
+    }
+
+    private HostAndPort parseHost(String hostEntry) {
+        if (hostEntry == null || hostEntry.isBlank()) {
+            return null;
+        }
+
+        String host = hostEntry.trim();
+        int port = 27017;
+
+        if (host.startsWith("[")) {
+            int end = host.indexOf(']');
+
+            if (end < 0) {
+                return null;
+            }
+
+            String rawHost = host.substring(1, end);
+
+            if (end + 2 < host.length() && host.charAt(end + 1) == ':') {
+                port = parsePort(host.substring(end + 2));
+            }
+
+            return new HostAndPort(rawHost, port);
+        }
+
+        int separator = host.lastIndexOf(':');
+
+        if (separator > -1 && host.indexOf(':') == separator) {
+            port = parsePort(host.substring(separator + 1));
+            host = host.substring(0, separator);
+        }
+
+        return new HostAndPort(host, port);
+    }
+
+    private int parsePort(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            return 27017;
+        }
+    }
+
+    private record HostAndPort(String host, int port) { }
 }
+

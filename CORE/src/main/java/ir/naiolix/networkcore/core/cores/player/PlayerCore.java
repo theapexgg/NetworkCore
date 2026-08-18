@@ -1,13 +1,11 @@
 package ir.naiolix.networkcore.core.cores.player;
 
-import ir.naiolix.networkcore.configuration.settings.player.PlayerProgressionSettings;
 import ir.naiolix.networkcore.configuration.settings.player.PlayerSettings;
 import ir.naiolix.networkcore.core.base.Core;
 import ir.naiolix.networkcore.core.context.CoreContext;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
 import ir.naiolix.networkcore.core.cores.player.cache.PlayerPresenceCache;
 import ir.naiolix.networkcore.core.cores.player.commands.FindCommand;
-import ir.naiolix.networkcore.core.cores.player.commands.GiftCardCommand;
 import ir.naiolix.networkcore.core.cores.player.commands.HubCommand;
 import ir.naiolix.networkcore.core.cores.player.commands.LobbyCommand;
 import ir.naiolix.networkcore.core.cores.player.commands.PingCommand;
@@ -17,15 +15,11 @@ import ir.naiolix.networkcore.core.cores.player.listener.PlayerConnectionListene
 import ir.naiolix.networkcore.core.cores.player.message.PlayerMessageService;
 import ir.naiolix.networkcore.core.cores.player.policy.ServerAccessPolicy;
 import ir.naiolix.networkcore.core.cores.player.repository.PlayerActivityRepository;
-import ir.naiolix.networkcore.core.cores.player.repository.PlayerGlobalsRepository;
 import ir.naiolix.networkcore.core.cores.player.server.ServerRegistry;
-import ir.naiolix.networkcore.core.cores.player.service.ApexPlayerImportService;
 import ir.naiolix.networkcore.core.cores.player.service.PlayerNetworkApiService;
 import ir.naiolix.networkcore.core.cores.player.service.PlayerPresenceService;
 import ir.naiolix.networkcore.core.cores.player.service.ServerHeartbeatService;
 import ir.naiolix.networkcore.core.cores.player.service.ServerTransferService;
-import ir.naiolix.networkcore.core.cores.player.service.TebexGiftCardService;
-import ir.naiolix.networkcore.api.player.ProfileProgressionCurve;
 import ir.naiolix.networkcore.core.result.CoreLoadResult;
 import ir.naiolix.networkcore.core.result.CoreReloadResult;
 import ir.naiolix.networkcore.core.result.CoreShutdownResult;
@@ -36,16 +30,11 @@ public final class PlayerCore extends Core {
     private static PlayerCore instance;
 
     private PlayerActivityRepository repository;
-    private PlayerGlobalsRepository globalsRepository;
     private PlayerPresenceCache presenceCache;
     private ServerRegistry serverRegistry;
     private PlayerPresenceService presenceService;
     private ServerHeartbeatService heartbeatService;
     private PlayerNetworkApiService apiService;
-    private ApexPlayerImportService importService;
-    private TebexGiftCardService tebexGiftCardService;
-    private ServerTransferService transferService;
-    private ProfileProgressionCurve progressionCurve;
     private PlayerConnectionListener connectionListener;
 
     public PlayerCore(CoreContext context) {
@@ -66,41 +55,14 @@ public final class PlayerCore extends Core {
     @Override
     public CoreLoadResult load() {
         PlayerSettings settings = settings();
-        this.progressionCurve = createCurve(settings.progression());
-        this.repository = new PlayerActivityRepository(
-            context().database(),
-            context().executor(),
-            this.progressionCurve
-        );
+        this.repository = new PlayerActivityRepository(context().database(), context().executor());
         this.repository.ensureIndexes();
-        this.globalsRepository = new PlayerGlobalsRepository(
-            context().database(),
-            context().executor(),
-            this.progressionCurve
-        );
-        this.globalsRepository.ensureIndexes();
         this.presenceCache = new PlayerPresenceCache();
         this.serverRegistry = new ServerRegistry(settings.network());
         PlayerMessageService messages = new PlayerMessageService(context().configuration());
         ServerAccessPolicy accessPolicy = new ServerAccessPolicy(this::settings);
-        this.apiService = new PlayerNetworkApiService(
-            this.presenceCache,
-            this.repository,
-            this.globalsRepository,
-            () -> this.progressionCurve
-        );
-        this.importService = new ApexPlayerImportService(
-            context().database(),
-            this.repository,
-            context().executor(),
-            context().logger()
-        );
-        this.tebexGiftCardService = new TebexGiftCardService(
-            context().plugin(),
-            this.apiService,
-            () -> settings().tebex()
-        );
-        this.transferService = new ServerTransferService(
+        this.apiService = new PlayerNetworkApiService(this.presenceCache, this.repository);
+        ServerTransferService transferService = new ServerTransferService(
             NetworkCore.getInstance().service(),
             this.serverRegistry,
             this.apiService
@@ -120,7 +82,7 @@ public final class PlayerCore extends Core {
             this::settings
         );
         registerListeners();
-        registerCommands(messages, this.transferService, accessPolicy);
+        registerCommands(messages, transferService, accessPolicy);
         this.presenceService.start();
         this.heartbeatService.start();
 
@@ -129,10 +91,7 @@ public final class PlayerCore extends Core {
 
     @Override
     public CoreReloadResult reload() {
-        PlayerSettings settings = settings();
-        this.serverRegistry.reconfigure(settings.network());
-        this.progressionCurve = createCurve(settings.progression());
-        this.repository.reconfigure(this.progressionCurve);
+        this.serverRegistry.reconfigure(settings().network());
         return CoreReloadResult.success(name());
     }
 
@@ -155,7 +114,6 @@ public final class PlayerCore extends Core {
             this.serverRegistry.clear();
         }
 
-        this.transferService = null;
         instance = null;
         return CoreShutdownResult.success(name());
     }
@@ -164,45 +122,8 @@ public final class PlayerCore extends Core {
         return this.apiService;
     }
 
-    public PlayerPresenceService presence() {
-        return this.presenceService;
-    }
-
-    public ApexPlayerImportService imports() {
-        return this.importService;
-    }
-
-    public TebexGiftCardService tebexGiftCards() {
-        return this.tebexGiftCardService;
-    }
-
     public ServerRegistry servers() {
         return this.serverRegistry;
-    }
-
-    public ServerTransferService transfers() {
-        return this.transferService;
-    }
-
-    public String hubServer() {
-        return settings().network().hubServer();
-    }
-
-    private ProfileProgressionCurve createCurve(PlayerProgressionSettings settings) {
-        ProfileProgressionCurve curve = new ProfileProgressionCurve();
-        curve.configure(
-            settings.xpPerLevelEarly(),
-            settings.xpPerLevelMid(),
-            settings.xpPerLevelLate(),
-            settings.xpPerLevelLateGrowthEvery(),
-            settings.xpPerLevelLateGrowthAmount(),
-            settings.xpPerLevelCenturyBonus()
-        );
-        curve.configureGrantPolicy(
-            settings.scaleAt100Plus(),
-            settings.passiveDisabledAt100Plus()
-        );
-        return curve;
     }
 
     private void registerListeners() {
@@ -255,19 +176,6 @@ public final class PlayerCore extends Core {
             settings.commands().pingAliases(),
             settings.commands().pingPermission()
         );
-        if (settings.tebex().enabled()) {
-            context().commands().register(
-                new GiftCardCommand(
-                    context().plugin(),
-                    this::settings,
-                    messages,
-                    this.apiService,
-                    this.tebexGiftCardService
-                ),
-                settings.tebex().giftcardAliases(),
-                settings.tebex().giftcardPermission()
-            );
-        }
     }
 
     private PlayerSettings settings() {

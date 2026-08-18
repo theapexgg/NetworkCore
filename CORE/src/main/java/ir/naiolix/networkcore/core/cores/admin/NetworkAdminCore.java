@@ -7,6 +7,7 @@ import ir.naiolix.networkcore.core.cores.admin.commands.NetworkAdminCommand;
 import ir.naiolix.networkcore.core.cores.admin.commands.NetworkSendAllCommand;
 import ir.naiolix.networkcore.core.cores.admin.commands.NetworkSendCommand;
 import ir.naiolix.networkcore.core.cores.admin.service.NetworkBroadcastService;
+import ir.naiolix.networkcore.core.cores.admin.service.NetworkSendService;
 import ir.naiolix.networkcore.configuration.files.NetworkFile;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
 import ir.naiolix.networkcore.core.result.CoreLoadResult;
@@ -18,6 +19,7 @@ import java.util.List;
 public final class NetworkAdminCore extends Core {
 
     private NetworkBroadcastService broadcasts;
+    private NetworkSendService sends;
 
     public NetworkAdminCore(CoreContext context) {
         super("admin", context);
@@ -30,16 +32,22 @@ public final class NetworkAdminCore extends Core {
             NetworkCore.getInstance().service()
         );
         this.broadcasts.start();
+        this.sends = new NetworkSendService(
+            context().plugin(),
+            NetworkCore.getInstance().service()
+        );
+        this.sends.start();
         context().commands().register(
             new NetworkAdminCommand(
                 context().plugin(),
                 NetworkCore.getInstance().service(),
-                this.broadcasts
+                this.broadcasts,
+                this.sends
             ),
             List.of()
         );
         context().commands().register(
-            new NetworkSendCommand(NetworkCore.getInstance().service()),
+            new NetworkSendCommand(this.sends),
             NetworkFile.COMMANDS.SEND_ALIASES,
             NetworkFile.COMMANDS.SEND_PERMISSION
         );
@@ -59,6 +67,11 @@ public final class NetworkAdminCore extends Core {
 
     @Override
     public CoreShutdownResult shutdown() {
+        if (this.sends != null) {
+            this.sends.stop();
+            this.sends = null;
+        }
+
         if (this.broadcasts != null) {
             this.broadcasts.stop();
             this.broadcasts = null;

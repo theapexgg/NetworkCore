@@ -16,8 +16,10 @@ import ir.naiolix.networkcore.common.network.DefaultNetworkService;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
+import ir.naiolix.networkcore.common.payload.PlayerPresenceHeartbeatPayload;
 import ir.naiolix.networkcore.common.payload.PlayerPresencePayload;
 import ir.naiolix.networkcore.common.payload.NetworkPlayerSendPayload;
+import ir.naiolix.networkcore.common.payload.NetworkPlayerSendResultPayload;
 import ir.naiolix.networkcore.common.payload.NetworkServerSendAllPayload;
 import ir.naiolix.networkcore.common.payload.PlayerTransferRequestPayload;
 import ir.naiolix.networkcore.common.payload.ServerHeartbeatPayload;
@@ -28,6 +30,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -171,24 +175,89 @@ public final class VelocityPlayerNetworkBridge {
 
 
     private void handlePlayerSend(NetworkPlayerSendPayload payload) {
-        UUID uniqueId = UUID.fromString(payload.playerId());
-        Optional<Player> player = this.proxy.getPlayer(uniqueId);
+        Optional<Player> player = resolvePlayer(payload);
         Optional<RegisteredServer> server = this.proxy.getServer(payload.targetServerId());
 
-        if (player.isEmpty() || server.isEmpty()) {
+        if (player.isEmpty()) {
+            publishPlayerSendResult(payload, false, "PLAYER_OFFLINE", null);
+            return;
+        }
+
+        if (server.isEmpty()) {
+            publishPlayerSendResult(payload, false, "SERVER_UNAVAILABLE", player.get());
             return;
         }
 
         if (hidden(payload.targetServerId()) && !canAccess(player.get())) {
             this.logger.warning(
                 "Rejected hidden-server admin transfer for {} to {}.",
-                payload.playerName(),
+                player.get().getUsername(),
                 payload.targetServerId()
             );
+            publishPlayerSendResult(payload, false, "ACCESS_DENIED", player.get());
             return;
         }
 
         player.get().createConnectionRequest(server.get()).fireAndForget();
+        publishPlayerSendResult(payload, true, "OK", player.get());
+    }
+
+    private Optional<Player> resolvePlayer(NetworkPlayerSendPayload payload) {
+        String playerId = payload.playerId();
+
+        if (playerId != null && !playerId.isBlank()) {
+            try {
+                Optional<Player> byId = this.proxy.getPlayer(UUID.fromString(playerId));
+
+                if (byId.isPresent()) {
+                    return byId;
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+
+        String playerName = payload.playerName();
+
+        if (playerName == null || playerName.isBlank()) {
+            return Optional.empty();
+        }
+
+        return this.proxy.getAllPlayers()
+            .stream()
+            .filter(player -> player.getUsername().equalsIgnoreCase(playerName))
+            .findFirst();
+    }
+
+    private void publishPlayerSendResult(
+        NetworkPlayerSendPayload request,
+        boolean success,
+        String reason,
+        Player player
+    ) {
+        String requestId = request.requestId();
+        String sourceNode = request.sourceNode();
+
+        if (requestId == null || requestId.isBlank()
+            || sourceNode == null || sourceNode.isBlank()) {
+            return;
+        }
+
+        NetworkPlayerSendResultPayload result = new NetworkPlayerSendResultPayload(
+            PayloadKind.NETWORK_PLAYER_SEND_RESULT,
+            requestId,
+            success,
+            reason,
+            player == null ? request.playerId() : player.getUniqueId().toString(),
+            player == null ? request.playerName() : player.getUsername(),
+            request.targetServerId(),
+            System.currentTimeMillis()
+        );
+        this.networkService.publish(
+            NetworkChannel.PLAYER_STATE,
+            NetworkMessageType.COMMAND,
+            sourceNode,
+            PayloadCodec.encode(result)
+        );
     }
 
     private void handleServerSendAll(NetworkServerSendAllPayload payload) {
@@ -305,6 +374,42 @@ public final class VelocityPlayerNetworkBridge {
         for (RegisteredServer registeredServer : this.proxy.getAllServers()) {
             publishBackendHeartbeat(registeredServer);
         }
+
+        publishPresenceHeartbeat();
+    }
+
+    private void publishPresenceHeartbeat() {
+        List<PlayerPresenceHeartbeatPayload.Entry> players = new ArrayList<>();
+
+        for (Player player : this.proxy.getAllPlayers()) {
+            String serverId = currentServer(player);
+
+            if (unknownServer(serverId)) {
+                continue;
+            }
+
+            players.add(new PlayerPresenceHeartbeatPayload.Entry(
+                player.getUniqueId().toString(),
+                player.getUsername(),
+                serverId
+            ));
+        }
+
+        if (players.isEmpty()) {
+            return;
+        }
+
+        PlayerPresenceHeartbeatPayload payload = new PlayerPresenceHeartbeatPayload(
+            PayloadKind.PLAYER_PRESENCE_HEARTBEAT,
+            System.currentTimeMillis(),
+            players
+        );
+        this.networkService.publish(
+            NetworkChannel.PLAYER_STATE,
+            NetworkMessageType.HEARTBEAT,
+            "*",
+            PayloadCodec.encode(payload)
+        );
     }
 
     private void publishBackendHeartbeat(RegisteredServer registeredServer) {

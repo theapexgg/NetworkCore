@@ -1,8 +1,7 @@
 package ir.naiolix.networkcore.util.builder;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.format.TextDecoration;
+import ir.naiolix.networkcore.util.compat.LegacyText;
+import ir.naiolix.networkcore.util.compat.MaterialCompat;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -13,33 +12,39 @@ import java.util.List;
 
 public final class ItemBuilder {
 
-    private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
-
     private final ItemStack item;
-    private final List<Component> lore;
+    private final List<String> lore;
 
-    private ItemBuilder(Material material) {
-        this.item = new ItemStack(material);
+    private ItemBuilder(ItemStack item) {
+        this.item = item == null ? new ItemStack(Material.STONE) : item.clone();
         this.lore = new ArrayList<>();
     }
 
     public static ItemBuilder of(Material material) {
-        return new ItemBuilder(material == null ? Material.STONE : material);
+        return new ItemBuilder(new ItemStack(material == null ? Material.STONE : material));
+    }
+
+    public static ItemBuilder of(ItemStack item) {
+        return new ItemBuilder(item);
+    }
+
+    public static ItemBuilder of(String materialName) {
+        return new ItemBuilder(MaterialCompat.item(materialName));
     }
 
     public ItemBuilder name(String name) {
         ItemMeta meta = this.item.getItemMeta();
-        Component component = MINI_MESSAGE.deserialize(name)
-            .decoration(TextDecoration.ITALIC, false);
-        meta.displayName(component);
-        this.item.setItemMeta(meta);
+
+        if (meta != null) {
+            meta.setDisplayName(LegacyText.miniMessage(name));
+            this.item.setItemMeta(meta);
+        }
+
         return this;
     }
 
     public ItemBuilder lore(String line) {
-        Component component = MINI_MESSAGE.deserialize(line)
-            .decoration(TextDecoration.ITALIC, false);
-        this.lore.add(component);
+        this.lore.add(LegacyText.miniMessage(line));
         return this;
     }
 
@@ -51,9 +56,13 @@ public final class ItemBuilder {
     public ItemStack build() {
         ItemStack result = this.item.clone();
         ItemMeta meta = result.getItemMeta();
-        meta.lore(List.copyOf(this.lore));
-        meta.addItemFlags(ItemFlag.values());
-        result.setItemMeta(meta);
+
+        if (meta != null) {
+            meta.setLore(new ArrayList<>(this.lore));
+            meta.addItemFlags(ItemFlag.values());
+            result.setItemMeta(meta);
+        }
+
         return result;
     }
 }

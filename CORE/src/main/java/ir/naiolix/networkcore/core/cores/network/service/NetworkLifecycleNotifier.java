@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.network.service;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.api.network.NetworkMessage;
 import ir.naiolix.networkcore.api.network.NetworkSubscription;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
@@ -115,7 +117,7 @@ public final class NetworkLifecycleNotifier {
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (canReceive(current, player)) {
-                player.sendMessage(component);
+                LegacyText.send(player, component);
             }
         }
     }

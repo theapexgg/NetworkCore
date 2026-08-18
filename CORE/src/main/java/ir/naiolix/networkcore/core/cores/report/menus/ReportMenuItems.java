@@ -25,7 +25,7 @@ public final class ReportMenuItems {
     }
 
     public void renderFrame(Inventory inventory) {
-        ItemStack border = ItemBuilder.of(material(settings().gui().borderMaterial()))
+        ItemStack border = ItemBuilder.of(settings().gui().borderMaterial())
             .name("<gray> </gray>")
             .build();
         int size = inventory.getSize();
@@ -39,14 +39,14 @@ public final class ReportMenuItems {
     }
 
     public ItemStack mainHeader() {
-        return ItemBuilder.of(Material.SPYGLASS)
+        return ItemBuilder.of("SPYGLASS")
             .name("<gold><bold>Reports</bold></gold>")
             .lore("<gray>Select a report status to view.</gray>")
             .build();
     }
 
     public ItemStack header(ReportStatus status, int page) {
-        return ItemBuilder.of(Material.SPYGLASS)
+        return ItemBuilder.of("SPYGLASS")
             .name("<gold><bold>"
                 + display(status)
                 + " Reports</bold></gold>")
@@ -62,7 +62,7 @@ public final class ReportMenuItems {
     }
 
     public ItemStack report(ReportRecord report) {
-        return ItemBuilder.of(material(settings().gui().reportMaterial()))
+        return ItemBuilder.of(settings().gui().reportMaterial())
             .name("<yellow>" + safe(report.targetName()) + "</yellow>")
             .lore("<gray>Reporter: <white>" + safe(report.reporterName()) + "</white></gray>")
             .lore("<gray>Server: <white>" + safe(report.sourceServer()) + "</white></gray>")
@@ -78,7 +78,7 @@ public final class ReportMenuItems {
     }
 
     public ItemStack empty(ReportStatus status) {
-        return ItemBuilder.of(Material.GRAY_DYE)
+        return ItemBuilder.of("GRAY_DYE")
             .name("<gray>No " + display(status) + " Reports</gray>")
             .lore("<dark_gray>This category is empty.</dark_gray>")
             .build();
@@ -99,18 +99,18 @@ public final class ReportMenuItems {
     }
 
     public ItemStack back() {
-        return ItemBuilder.of(material(settings().gui().backMaterial()))
+        return ItemBuilder.of(settings().gui().backMaterial())
             .name("<yellow>Back</yellow>")
             .lore("<gray>Return to report categories.</gray>")
             .build();
     }
 
-    private Material statusMaterial(ReportStatus status) {
+    private String statusMaterial(ReportStatus status) {
         return switch (status) {
-            case OPEN -> material(settings().gui().activeMaterial());
-            case CLAIMED -> material(settings().gui().claimedMaterial());
-            case RESOLVED, ARCHIVED -> material(settings().gui().archivedMaterial());
-            case DISMISSED, DELETED -> material(settings().gui().deletedMaterial());
+            case OPEN -> settings().gui().activeMaterial();
+            case CLAIMED -> settings().gui().claimedMaterial();
+            case RESOLVED, ARCHIVED -> settings().gui().archivedMaterial();
+            case DISMISSED, DELETED -> settings().gui().deletedMaterial();
         };
     }
 
@@ -121,11 +121,6 @@ public final class ReportMenuItems {
             case RESOLVED, ARCHIVED -> "Archived";
             case DISMISSED, DELETED -> "Deleted";
         };
-    }
-
-    private Material material(String name) {
-        Material material = Material.matchMaterial(name == null ? "STONE" : name);
-        return material == null ? Material.STONE : material;
     }
 
     private String safe(String value) {

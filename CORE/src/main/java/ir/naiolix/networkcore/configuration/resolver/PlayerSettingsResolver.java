@@ -4,9 +4,7 @@ import ir.naiolix.networkcore.configuration.files.PlayerFile;
 import ir.naiolix.networkcore.configuration.settings.player.PlayerCommandSettings;
 import ir.naiolix.networkcore.configuration.settings.player.PlayerMessages;
 import ir.naiolix.networkcore.configuration.settings.player.PlayerNetworkSettings;
-import ir.naiolix.networkcore.configuration.settings.player.PlayerProgressionSettings;
 import ir.naiolix.networkcore.configuration.settings.player.PlayerSettings;
-import ir.naiolix.networkcore.configuration.settings.player.PlayerTebexSettings;
 
 import java.time.Duration;
 import java.util.Collection;
@@ -43,28 +41,8 @@ public final class PlayerSettingsResolver {
             Duration.ofMillis(PlayerFile.NETWORK.PLAYER_CACHE_TTL_MS)
         );
         PlayerMessages messages = messages();
-        PlayerProgressionSettings progression = new PlayerProgressionSettings(
-            PlayerFile.PROGRESSION.XP_PER_LEVEL_1_50,
-            PlayerFile.PROGRESSION.XP_PER_LEVEL_50_100,
-            PlayerFile.PROGRESSION.XP_PER_LEVEL_100_PLUS,
-            PlayerFile.PROGRESSION.XP_PER_LEVEL_100_PLUS_GROWTH_EVERY,
-            PlayerFile.PROGRESSION.XP_PER_LEVEL_100_PLUS_GROWTH,
-            PlayerFile.PROGRESSION.XP_PER_LEVEL_CENTURY_BONUS,
-            PlayerFile.PROGRESSION.PROFILE_XP_SCALE_AT_100_PLUS,
-            PlayerFile.PROGRESSION.PROFILE_XP_PASSIVE_DISABLED_AT_100_PLUS,
-            PlayerFile.PROGRESSION.APEX_IMPORT_DATABASE
-        );
-        PlayerTebexSettings tebex = new PlayerTebexSettings(
-            PlayerFile.TEBEX.ENABLED,
-            PlayerFile.TEBEX.SECRET,
-            PlayerFile.TEBEX.GIVE_ITEM,
-            PlayerFile.TEBEX.STORE_URL,
-            list(PlayerFile.TEBEX.GIFTCARD_ALIASES),
-            PlayerFile.TEBEX.GIFTCARD_PERMISSION,
-            PlayerFile.TEBEX.GIFTCARD_ADMIN_PERMISSION
-        );
 
-        return new PlayerSettings(commands, network, messages, progression, tebex);
+        return new PlayerSettings(commands, network, messages);
     }
 
     private PlayerMessages messages() {

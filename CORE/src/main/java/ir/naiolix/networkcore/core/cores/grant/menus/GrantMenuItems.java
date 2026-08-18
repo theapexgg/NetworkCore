@@ -59,7 +59,7 @@ public final class GrantMenuItems {
     }
 
     public ItemStack durationItem(Duration duration) {
-        return ItemBuilder.of(duration.isZero() ? Material.NETHER_STAR : Material.CLOCK)
+        return ItemBuilder.of(duration.isZero() ? "NETHER_STAR" : "CLOCK")
             .name("<" + ACCENT + "><bold>" + durationName(duration) + "</bold></" + ACCENT + ">")
             .lore("<gray>This creates a real LuckPerms node.</gray>")
             .lore("<dark_gray>•</dark_gray> <gray>Duration: <white>"
@@ -77,21 +77,21 @@ public final class GrantMenuItems {
     }
 
     public ItemStack previousItem(int page) {
-        return ItemBuilder.of(material(settings().gui().previousMaterial()))
+        return ItemBuilder.of(settings().gui().previousMaterial())
             .name("<yellow><bold>Previous Page</bold></yellow>")
             .lore("<gray>Current page: <white>" + (page + 1) + "</white></gray>")
             .build();
     }
 
     public ItemStack nextItem(int page) {
-        return ItemBuilder.of(material(settings().gui().nextMaterial()))
+        return ItemBuilder.of(settings().gui().nextMaterial())
             .name("<yellow><bold>Next Page</bold></yellow>")
             .lore("<gray>Current page: <white>" + (page + 1) + "</white></gray>")
             .build();
     }
 
     public ItemStack backItem() {
-        return ItemBuilder.of(material(settings().gui().backMaterial()))
+        return ItemBuilder.of(settings().gui().backMaterial())
             .name("<yellow><bold>Back</bold></yellow>")
             .lore("<gray>Return to real rank selection.</gray>")
             .build();
@@ -112,17 +112,12 @@ public final class GrantMenuItems {
             return this.cachedBorder.clone();
         }
 
-        ItemStack border = ItemBuilder.of(material(materialName))
+        ItemStack border = ItemBuilder.of(materialName)
             .name("<" + DARK + "> </" + DARK + ">")
             .build();
         this.cachedBorderMaterial = materialName;
         this.cachedBorder = border.clone();
         return border;
-    }
-
-    private Material material(String name) {
-        Material material = Material.matchMaterial(name == null ? "STONE" : name);
-        return material == null ? Material.STONE : material;
     }
 
     private String safe(String value) {

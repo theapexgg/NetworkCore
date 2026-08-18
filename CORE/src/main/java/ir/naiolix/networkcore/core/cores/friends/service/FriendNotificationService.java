@@ -1,0 +1,99 @@
+package ir.naiolix.networkcore.core.cores.friends.service;
+
+import ir.naiolix.networkcore.NetworkCorePlugin;
+import ir.naiolix.networkcore.api.network.NetworkChannel;
+import ir.naiolix.networkcore.api.network.NetworkMessage;
+import ir.naiolix.networkcore.api.network.NetworkMessageType;
+import ir.naiolix.networkcore.api.network.NetworkService;
+import ir.naiolix.networkcore.api.network.NetworkSubscription;
+import ir.naiolix.networkcore.common.payload.FriendRequestPayload;
+import ir.naiolix.networkcore.common.payload.PayloadCodec;
+import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
+import ir.naiolix.networkcore.common.payload.PayloadKind;
+import ir.naiolix.networkcore.core.cores.friends.message.FriendMessageService;
+import org.bukkit.entity.Player;
+
+import java.util.UUID;
+
+public final class FriendNotificationService {
+
+    private final NetworkCorePlugin plugin;
+    private final NetworkService networkService;
+    private final FriendMessageService messages;
+    private NetworkSubscription subscription;
+
+    public FriendNotificationService(
+        NetworkCorePlugin plugin,
+        NetworkService networkService,
+        FriendMessageService messages
+    ) {
+        this.plugin = plugin;
+        this.networkService = networkService;
+        this.messages = messages;
+    }
+
+    public void start() {
+        this.subscription = this.networkService.subscribe(
+            NetworkChannel.FRIENDS,
+            this::handleMessage
+        );
+    }
+
+    public void stop() {
+        NetworkSubscription current = this.subscription;
+        this.subscription = null;
+
+        if (current != null) {
+            current.close();
+        }
+    }
+
+    public void publishRequest(
+        UUID requesterId,
+        String requesterName,
+        UUID recipientId
+    ) {
+        FriendRequestPayload payload = new FriendRequestPayload(
+            PayloadKind.FRIEND_REQUEST,
+            requesterId.toString(),
+            requesterName,
+            recipientId.toString(),
+            System.currentTimeMillis()
+        );
+        this.networkService.publish(
+            NetworkChannel.FRIENDS,
+            NetworkMessageType.EVENT,
+            "*",
+            PayloadCodec.encode(payload)
+        );
+    }
+
+    private void handleMessage(NetworkMessage message) {
+        PayloadEnvelope envelope = PayloadCodec.envelope(message.payload()).orElse(null);
+
+        if (envelope == null || envelope.kind() != PayloadKind.FRIEND_REQUEST) {
+            return;
+        }
+
+        PayloadCodec.decode(message.payload(), FriendRequestPayload.class)
+            .ifPresent(this::deliver);
+    }
+
+    private void deliver(FriendRequestPayload payload) {
+        UUID recipientId;
+
+        try {
+            recipientId = UUID.fromString(payload.recipientId());
+        } catch (IllegalArgumentException exception) {
+            return;
+        }
+
+        this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+            Player recipient = this.plugin.getServer().getPlayer(recipientId);
+
+            if (recipient != null && recipient.isOnline()) {
+                this.messages.sendRequestNotification(recipient, payload.requesterName());
+            }
+        });
+    }
+}

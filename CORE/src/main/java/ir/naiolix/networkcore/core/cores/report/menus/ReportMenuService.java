@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.report.menus;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.report.ReportRecord;
 import ir.naiolix.networkcore.api.report.ReportStatus;
@@ -67,7 +69,7 @@ public final class ReportMenuService implements Listener {
         Inventory inventory = Bukkit.createInventory(
             holder,
             ReportMenuLayout.STATUS_SIZE,
-            this.miniMessage.deserialize(settings().gui().statusTitle())
+            LegacyText.inventoryTitle(settings().gui().statusTitle())
         );
         holder.inventory(inventory);
         this.sessions.put(viewer.getUniqueId(), session);
@@ -279,7 +281,7 @@ public final class ReportMenuService implements Listener {
         Inventory inventory = Bukkit.createInventory(
             holder,
             size,
-            this.miniMessage.deserialize(title)
+            LegacyText.inventoryTitle(title)
         );
         holder.inventory(inventory);
         this.reopening.add(viewerId);

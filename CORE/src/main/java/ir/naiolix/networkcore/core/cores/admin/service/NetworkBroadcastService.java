@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.admin.service;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessage;
@@ -78,10 +80,10 @@ public final class NetworkBroadcastService {
         Component component = this.miniMessage.deserialize(
             FORMAT.replace("{message}", escape(payload.message()))
         );
-        Bukkit.getConsoleSender().sendMessage(component);
+        LegacyText.send(Bukkit.getConsoleSender(), component);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
-            player.sendMessage(component);
+            LegacyText.send(player, component);
         }
     }
 

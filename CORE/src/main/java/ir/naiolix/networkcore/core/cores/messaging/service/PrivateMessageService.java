@@ -194,6 +194,7 @@ public final class PrivateMessageService implements MessagingService {
             }
 
             return this.ignoreRepository.isIgnoring(target.uniqueId(), senderId)
+                .handle((ignored, throwable) -> throwable == null && Boolean.TRUE.equals(ignored))
                 .thenCompose(ignored -> ignored
                     ? completed(PrivateMessageResult.TARGET_IGNORING)
                     : publish(senderId, senderName, target, cleanMessage));

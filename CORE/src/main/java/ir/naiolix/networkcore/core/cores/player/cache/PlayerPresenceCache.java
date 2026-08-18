@@ -60,16 +60,20 @@ public final class PlayerPresenceCache {
 
     public void prune(Duration ttl) {
         Instant cutoff = Instant.now().minus(ttl);
-        this.byId.entrySet().removeIf(entry -> {
-            NetworkPlayerSnapshot snapshot = entry.getValue();
 
-            if (snapshot.updatedAt().isAfter(cutoff)) {
-                return false;
-            }
+        for (UUID uniqueId : this.byId.keySet()) {
+            this.byId.computeIfPresent(uniqueId, (ignored, snapshot) -> {
+                if (snapshot.updatedAt().isAfter(cutoff)) {
+                    return snapshot;
+                }
 
-            this.byName.remove(snapshot.name().toLowerCase(Locale.ROOT), snapshot.uniqueId());
-            return true;
-        });
+                this.byName.remove(
+                    snapshot.name().toLowerCase(Locale.ROOT),
+                    snapshot.uniqueId()
+                );
+                return null;
+            });
+        }
     }
 
     public void clear() {
@@ -84,14 +88,24 @@ public final class PlayerPresenceCache {
         NetworkPlayerStatus status,
         Instant when
     ) {
-        NetworkPlayerSnapshot snapshot = new NetworkPlayerSnapshot(
-            uniqueId,
-            name,
-            serverId,
-            status,
-            when
-        );
-        this.byId.put(uniqueId, snapshot);
-        this.byName.put(name.toLowerCase(Locale.ROOT), uniqueId);
+        this.byId.compute(uniqueId, (ignored, current) -> {
+            if (current != null && current.updatedAt().isAfter(when)) {
+                return current;
+            }
+
+            if (current != null && !current.name().equalsIgnoreCase(name)) {
+                this.byName.remove(current.name().toLowerCase(Locale.ROOT), uniqueId);
+            }
+
+            NetworkPlayerSnapshot snapshot = new NetworkPlayerSnapshot(
+                uniqueId,
+                name,
+                serverId,
+                status,
+                when
+            );
+            this.byName.put(name.toLowerCase(Locale.ROOT), uniqueId);
+            return snapshot;
+        });
     }
 }

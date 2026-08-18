@@ -1,12 +1,14 @@
 package ir.naiolix.networkcore.core.cores.utility.commands;
 
+import ir.naiolix.networkcore.util.compat.LegacyText;
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+
 import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.message.UtilityMessageService;
 import ir.naiolix.networkcore.core.cores.utility.service.UtilityTargetResolver;
 import ir.naiolix.networkcore.libraries.command.Failed;
 import ir.naiolix.networkcore.libraries.command.SenderType;
 import ir.naiolix.networkcore.libraries.command.annotation.CommandSpec;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -25,15 +27,12 @@ import java.util.function.Supplier;
 )
 public final class RealNameCommand extends BaseUtilityCommand {
 
-    private final PlainTextComponentSerializer serializer;
-
     public RealNameCommand(
         Supplier<UtilitySettings> settings,
         UtilityMessageService messages,
         UtilityTargetResolver targets
     ) {
         super(settings, value -> value.commands().realName(), messages, targets);
-        this.serializer = PlainTextComponentSerializer.plainText();
     }
 
     @Override
@@ -45,7 +44,7 @@ public final class RealNameCommand extends BaseUtilityCommand {
 
         String query = String.join(" ", arguments).toLowerCase(Locale.ROOT);
         Optional<Player> found = Bukkit.getOnlinePlayers().stream()
-            .filter(player -> this.serializer.serialize(player.displayName())
+            .filter(player -> LegacyText.plainLegacy(PlayerCompat.displayName(player))
                 .toLowerCase(Locale.ROOT)
                 .contains(query))
             .map(Player.class::cast)

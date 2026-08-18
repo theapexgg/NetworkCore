@@ -1,5 +1,7 @@
 package ir.naiolix.networkcore.core.cores.utility.commands;
 
+import ir.naiolix.networkcore.util.compat.InventoryCompat;
+
 import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.message.UtilityMessageService;
 import ir.naiolix.networkcore.core.cores.utility.service.UtilityTargetResolver;
@@ -33,7 +35,7 @@ public final class MoreCommand extends BaseUtilityCommand {
     @Override
     protected void executeUtility(CommandSender sender, List<String> arguments) {
         Player player = (Player) sender;
-        ItemStack item = player.getInventory().getItemInMainHand();
+        ItemStack item = InventoryCompat.mainHand(player.getInventory());
 
         if (item.getType() == Material.AIR) {
             messages().send(sender, settings().messages().invalidItem());

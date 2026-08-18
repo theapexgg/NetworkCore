@@ -38,10 +38,16 @@ public final class CommandRegistry {
         String configuredPermission
     ) {
         CommandMap commandMap = CommandMapCompat.commandMap();
+        CommandMapCompat.unregisterStale(
+            commandMap,
+            DynamicBukkitCommand.class.getName(),
+            command.metadata().name()
+        );
         List<String> aliases = configuredAliases.isEmpty()
             ? command.metadata().aliases()
             : List.copyOf(configuredAliases);
         DynamicBukkitCommand dynamic = new DynamicBukkitCommand(
+            this.plugin,
             command,
             aliases,
             configuredPermission,
@@ -57,7 +63,7 @@ public final class CommandRegistry {
         CommandMap commandMap = CommandMapCompat.commandMap();
 
         for (DynamicBukkitCommand command : this.registered) {
-            command.unregister(commandMap);
+            CommandMapCompat.unregister(commandMap, command);
         }
 
         this.registered.clear();

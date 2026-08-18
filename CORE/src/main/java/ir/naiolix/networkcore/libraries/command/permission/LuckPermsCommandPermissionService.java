@@ -19,6 +19,10 @@ public final class LuckPermsCommandPermissionService implements CommandPermissio
         }
 
         if (sender instanceof Player player) {
+            if (!this.luckPerms.isLoaded()) {
+                return sender.hasPermission(permission);
+            }
+
             return this.luckPerms.hasPermission(player.getUniqueId(), permission);
         }
 

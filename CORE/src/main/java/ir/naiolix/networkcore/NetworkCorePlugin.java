@@ -84,11 +84,14 @@ public final class NetworkCorePlugin extends JavaPlugin {
 
     @Override
     public void onLoad() {
+        instance = this;
         this.logger.info("Loading NetworkCore 1.0-Beta.");
     }
 
     @Override
     public void onEnable() {
+        instance = this;
+
         try {
             initializeRuntime();
             publishLifecycle("STARTED");

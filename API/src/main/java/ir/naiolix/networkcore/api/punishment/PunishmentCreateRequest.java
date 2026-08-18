@@ -14,40 +14,8 @@ public record PunishmentCreateRequest(
     String reason,
     String evidence,
     String sourceServer,
-    Instant expiresAt,
-    Long originalDurationMs,
-    boolean countsTowardLadder
+    Instant expiresAt
 ) {
-
-    public PunishmentCreateRequest(
-        PunishmentType type,
-        PunishmentTargetType targetType,
-        UUID targetId,
-        String targetName,
-        String targetKey,
-        UUID issuerId,
-        String issuerName,
-        String reason,
-        String evidence,
-        String sourceServer,
-        Instant expiresAt
-    ) {
-        this(
-            type,
-            targetType,
-            targetId,
-            targetName,
-            targetKey,
-            issuerId,
-            issuerName,
-            reason,
-            evidence,
-            sourceServer,
-            expiresAt,
-            null,
-            true
-        );
-    }
 
     public PunishmentCreateRequest {
         if (type == null || targetType == null) {

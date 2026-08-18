@@ -1,5 +1,6 @@
 package ir.naiolix.networkcore.libraries.command.registration;
 
+import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import ir.naiolix.networkcore.libraries.command.AbstractCommand;
 import ir.naiolix.networkcore.libraries.command.CommandMetadata;
@@ -17,6 +18,7 @@ import java.util.List;
 
 final class DynamicBukkitCommand extends BukkitCommand {
 
+    private final NetworkCorePlugin plugin;
     private final AbstractCommand delegate;
     private final String permission;
     private final CommandPermissionService permissions;
@@ -24,6 +26,7 @@ final class DynamicBukkitCommand extends BukkitCommand {
     private final Logger logger;
 
     DynamicBukkitCommand(
+        NetworkCorePlugin plugin,
         AbstractCommand delegate,
         List<String> aliases,
         String permission,
@@ -36,6 +39,7 @@ final class DynamicBukkitCommand extends BukkitCommand {
             "/" + delegate.metadata().name(),
             aliases
         );
+        this.plugin = plugin;
         this.delegate = delegate;
         this.permission = permission == null ? "" : permission;
         this.permissions = permissions;
@@ -45,30 +49,42 @@ final class DynamicBukkitCommand extends BukkitCommand {
 
     @Override
     public boolean execute(CommandSender sender, String label, String[] arguments) {
+        if (!this.plugin.isEnabled()) {
+            return true;
+        }
+
         List<String> values = List.copyOf(Arrays.asList(arguments));
         CommandMetadata metadata = this.delegate.metadata();
 
-        if (!supportsSender(metadata, sender)) {
-            this.delegate.failed(sender, values, Failed.SENDER_NOT_SUPPORTED);
-            return true;
-        }
-
-        if (!this.permissions.hasPermission(sender, this.permission)) {
-            this.delegate.failed(sender, values, Failed.NO_PERMISSION);
-            return true;
-        }
-
-        if (values.size() == 1 && values.get(0).equalsIgnoreCase("help")) {
-            this.delegate.help(sender);
-            return true;
-        }
-
         try {
+            if (!supportsSender(metadata, sender)) {
+                this.delegate.failed(sender, values, Failed.SENDER_NOT_SUPPORTED);
+                return true;
+            }
+
+            if (!this.permissions.hasPermission(sender, this.permission)) {
+                this.delegate.failed(sender, values, Failed.NO_PERMISSION);
+                return true;
+            }
+
+            if (values.size() == 1 && values.get(0).equalsIgnoreCase("help")) {
+                this.delegate.help(sender);
+                return true;
+            }
+
             this.delegate.execute(sender, values);
         } catch (RuntimeException exception) {
             this.logger.error("Command execution failed for /{}.", metadata.name());
             this.logger.print(exception);
-            this.delegate.failed(sender, values, Failed.EXCEPTION);
+
+            if (this.plugin.isEnabled()) {
+                try {
+                    this.delegate.failed(sender, values, Failed.EXCEPTION);
+                } catch (RuntimeException failureException) {
+                    this.logger.error("Command failure handler failed for /{}.", metadata.name());
+                    this.logger.print(failureException);
+                }
+            }
         }
 
         return true;
@@ -80,6 +96,10 @@ final class DynamicBukkitCommand extends BukkitCommand {
         String alias,
         String[] arguments
     ) {
+        if (!this.plugin.isEnabled()) {
+            return List.of();
+        }
+
         List<String> values = List.copyOf(Arrays.asList(arguments));
         CommandMetadata metadata = this.delegate.metadata();
 
@@ -87,7 +107,7 @@ final class DynamicBukkitCommand extends BukkitCommand {
             return List.of();
         }
 
-        if (!this.permissions.hasPermission(sender, this.permission)) {
+        if (!hasPermission(sender, metadata)) {
             return List.of();
         }
 
@@ -106,6 +126,16 @@ final class DynamicBukkitCommand extends BukkitCommand {
             .filter(value -> value.toLowerCase(java.util.Locale.ROOT).startsWith(normalized))
             .distinct()
             .toList();
+    }
+
+    private boolean hasPermission(CommandSender sender, CommandMetadata metadata) {
+        try {
+            return this.permissions.hasPermission(sender, this.permission);
+        } catch (RuntimeException exception) {
+            this.logger.error("Permission check failed for /{}.", metadata.name());
+            this.logger.print(exception);
+            return false;
+        }
     }
 
     private boolean supportsSender(CommandMetadata metadata, CommandSender sender) {

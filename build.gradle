@@ -18,12 +18,16 @@ allprojects {
             url = 'https://repo.papermc.io/repository/maven-public/'
         }
         maven {
+            name = 'spigotmc'
+            url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/'
+        }
+        maven {
             name = 'j4c0b3y'
             url = 'https://repo.j4c0b3y.net/public/'
         }
         maven {
             name = 'placeholderapi'
-            url = 'https://repo.extendedclip.com/content/repositories/placeholderapi/'
+            url = 'https://repo.extendedclip.com/releases/'
         }
     }
 }
@@ -34,13 +38,18 @@ subprojects {
 
     java {
         toolchain {
-            languageVersion = JavaLanguageVersion.of(26)
+            languageVersion = JavaLanguageVersion.of(21)
         }
     }
 
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
         options.release = 21
+        options.compilerArgs.addAll([
+            '-Xlint:deprecation',
+            '-Xlint:unchecked',
+            '-Xlint:cast'
+        ])
     }
 }
 

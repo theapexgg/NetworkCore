@@ -51,7 +51,13 @@ public final class LuckPermsHook implements Hook {
     }
 
     public boolean hasPermission(UUID playerId, String permission) {
-        User user = requireApi().getUserManager().getUser(playerId);
+        LuckPerms current = this.luckPerms;
+
+        if (current == null) {
+            return false;
+        }
+
+        User user = current.getUserManager().getUser(playerId);
 
         if (user == null) {
             return false;
@@ -61,6 +67,10 @@ public final class LuckPermsHook implements Hook {
             .getPermissionData()
             .checkPermission(permission)
             .asBoolean();
+    }
+
+    public boolean isLoaded() {
+        return this.luckPerms != null;
     }
 
     public Optional<String> prefix(UUID playerId) {
@@ -76,7 +86,13 @@ public final class LuckPermsHook implements Hook {
     }
 
     private Optional<String> metadata(UUID playerId, boolean prefix) {
-        User user = requireApi().getUserManager().getUser(playerId);
+        LuckPerms current = this.luckPerms;
+
+        if (current == null) {
+            return Optional.empty();
+        }
+
+        User user = current.getUserManager().getUser(playerId);
 
         if (user == null) {
             return Optional.empty();

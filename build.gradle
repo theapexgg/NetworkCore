@@ -51,6 +51,46 @@ subprojects {
             '-Xlint:cast'
         ])
     }
+
+    // Keep builds deterministic when this source archive is extracted over an older checkout.
+    // Only Java files shipped by this revision are compiled; deleted/stale sources are ignored.
+    File sourceLayoutFile = rootProject.file("gradle/source-layout/${project.name}.txt")
+
+    if (sourceLayoutFile.isFile()) {
+        Set<String> sourceIncludes = sourceLayoutFile.readLines('UTF-8')
+            .collect { String line -> line.trim() }
+            .findAll { String line -> !line.isEmpty() && !line.startsWith('#') }
+            .toSet()
+
+        sourceSets.main.java.setIncludes(sourceIncludes)
+
+        Set<String> actualSources = fileTree('src/main/java') {
+            include '**/*.java'
+        }.files.collect { File source ->
+            project.file('src/main/java').toPath()
+                .relativize(source.toPath())
+                .toString()
+                .replace(File.separator, '/')
+        }.toSet()
+
+        Set<String> staleSources = new LinkedHashSet(actualSources)
+        staleSources.removeAll(sourceIncludes)
+
+        if (!staleSources.isEmpty()) {
+            logger.lifecycle(
+                "${project.path}: ignoring ${staleSources.size()} stale Java source file(s) left by an older checkout."
+            )
+
+            tasks.named('compileJava', JavaCompile).configure {
+                // A previous compile may still contain class files produced by stale sources.
+                // Rebuild the class output whenever stale sources are detected so they cannot enter the jar.
+                outputs.upToDateWhen { false }
+                doFirst {
+                    delete destinationDirectory.get().asFile
+                }
+            }
+        }
+    }
 }
 
 tasks.register('archiveJars') {

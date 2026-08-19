@@ -60,7 +60,7 @@ public final class ChatCore extends Core {
             this.state,
             this.formatter
         );
-        this.listener = new ChatListener(this::settings, this.chatService);
+        this.listener = new ChatListener(this.chatService);
         context().plugin().getServer().getPluginManager().registerEvents(
             this.listener,
             context().plugin()

@@ -4,7 +4,9 @@ import net.j4c0b3y.api.config.ConfigHandler;
 import net.j4c0b3y.api.config.StaticConfig;
 
 import java.io.File;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class ChatFile extends StaticConfig {
 
@@ -28,6 +30,8 @@ public final class ChatFile extends StaticConfig {
     public static class POLICY {
         public static boolean ENABLED = true;
         public static boolean GLOBAL_CHAT = true;
+        public static boolean RECEIVE_NETWORK_CHAT = true;
+        public static List<String> DEFER_ON_SERVER_PREFIXES = List.of("teams");
         public static boolean USE_LUCKPERMS_PREFIX = true;
         public static boolean USE_LUCKPERMS_SUFFIX = true;
         public static boolean MENTION_HIGHLIGHT = true;
@@ -49,13 +53,13 @@ public final class ChatFile extends StaticConfig {
     }
 
     public static class FORMAT {
-        public static String PUBLIC_CHAT = "<dark_gray>[<yellow>{server}</yellow><dark_gray>] "
-            + "{prefix}<yellow>{player}</yellow>{suffix}<dark_gray> » </dark_gray>"
-            + "<white>{message}</white>";
+        public static String PUBLIC_CHAT = "{tag}<dark_gray>[</dark_gray>{level}<dark_gray>]</dark_gray> "
+            + "{prefix}{player}{suffix}<dark_gray> » </dark_gray>{message}";
         public static String SPY_CHAT = "<dark_gray>[<gold>Spy</gold><dark_gray>] "
             + "<yellow>{player}</yellow> <dark_gray>({server}) » </dark_gray>"
             + "<white>{message}</white>";
         public static String MENTION = "<yellow>{player}</yellow>";
+        public static Map<String, String> TAG_DISPLAYS = new LinkedHashMap<>();
     }
 
     public static class MESSAGES {

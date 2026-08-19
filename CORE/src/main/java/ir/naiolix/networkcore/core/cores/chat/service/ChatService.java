@@ -1,10 +1,5 @@
 package ir.naiolix.networkcore.core.cores.chat.service;
 
-import ir.naiolix.networkcore.util.compat.LegacyText;
-
-import ir.naiolix.networkcore.util.compat.PlayerCompat;
-import ir.naiolix.networkcore.util.compat.SoundCompat;
-
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessage;
@@ -12,6 +7,7 @@ import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkPublishResult;
 import ir.naiolix.networkcore.api.network.NetworkService;
 import ir.naiolix.networkcore.api.network.NetworkSubscription;
+import ir.naiolix.networkcore.api.player.NetworkPlayerActivity;
 import ir.naiolix.networkcore.common.payload.ChatMessagePayload;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
@@ -20,12 +16,16 @@ import ir.naiolix.networkcore.configuration.settings.chat.ChatSettings;
 import ir.naiolix.networkcore.core.cores.chat.message.ChatMessageService;
 import ir.naiolix.networkcore.core.cores.chat.model.ChatSendResult;
 import ir.naiolix.networkcore.core.cores.messaging.mute.MuteQueryService;
+import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import ir.naiolix.networkcore.hook.hooks.LuckPermsHook;
+import ir.naiolix.networkcore.util.compat.LegacyText;
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+import ir.naiolix.networkcore.util.compat.SoundCompat;
 import ir.naiolix.networkcore.util.frequency.FrequencyService;
 import ir.naiolix.networkcore.util.frequency.FrequencyType;
-import org.bukkit.Bukkit;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -33,6 +33,7 @@ import org.bukkit.entity.Player;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -86,10 +87,14 @@ public final class ChatService {
         }
     }
 
+    public boolean ownsPublicChat() {
+        return this.settings.get().policy().ownsPublicChat(localServerId());
+    }
+
     public CompletionStage<ChatSendResult> chat(Player player, String rawMessage) {
         ChatSettings current = this.settings.get();
 
-        if (!current.policy().enabled()) {
+        if (!current.policy().ownsPublicChat(localServerId())) {
             return CompletableFuture.completedFuture(ChatSendResult.FAILED);
         }
 
@@ -135,7 +140,8 @@ public final class ChatService {
         return this.muteQuery.muted(player.getUniqueId())
             .thenCompose(muted -> muted
                 ? muted(player, current)
-                : publish(player, filteredMessage, current));
+                : loadActivity(player).thenCompose(activity ->
+                    publish(player, filteredMessage, current, activity.orElse(null))));
     }
 
     public void clearChat(CommandSender sender) {
@@ -180,12 +186,21 @@ public final class ChatService {
         return CompletableFuture.completedFuture(ChatSendResult.MUTED);
     }
 
+    private CompletionStage<Optional<NetworkPlayerActivity>> loadActivity(Player player) {
+        try {
+            return PlayerCore.getInstance().players().findActivity(player.getUniqueId());
+        } catch (IllegalStateException exception) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+    }
+
     private CompletionStage<ChatSendResult> publish(
         Player player,
         String message,
-        ChatSettings current
+        ChatSettings current,
+        NetworkPlayerActivity activity
     ) {
-        ChatMessagePayload payload = payload(player, message, current);
+        ChatMessagePayload payload = payload(player, message, current, activity);
         String target = current.policy().globalChat()
             ? "*"
             : this.network.localServer().nodeId();
@@ -209,7 +224,12 @@ public final class ChatService {
         return ChatSendResult.SENT;
     }
 
-    private ChatMessagePayload payload(Player player, String message, ChatSettings current) {
+    private ChatMessagePayload payload(
+        Player player,
+        String message,
+        ChatSettings current,
+        NetworkPlayerActivity activity
+    ) {
         String realPrefix = current.policy().useLuckPermsPrefix()
             ? this.luckPerms.prefix(player.getUniqueId()).orElse("")
             : "";
@@ -218,6 +238,13 @@ public final class ChatService {
             : "";
         String prefix = VisibilityNames.visiblePrefix(player.getUniqueId(), realPrefix);
         String suffix = VisibilityNames.visibleSuffix(player.getUniqueId(), realSuffix);
+        int profileLevel = activity == null ? 1 : Math.max(1, activity.profileLevel());
+        String chatColor = activity == null || activity.globals() == null
+            ? "&f"
+            : activity.globals().chatColor();
+        String tag = activity == null || activity.globals() == null
+            ? null
+            : activity.globals().activeTag();
 
         return new ChatMessagePayload(
             PayloadKind.CHAT_MESSAGE,
@@ -228,11 +255,18 @@ public final class ChatService {
             prefix,
             suffix,
             message,
-            System.currentTimeMillis()
+            System.currentTimeMillis(),
+            profileLevel,
+            chatColor,
+            tag
         );
     }
 
     private void handleNetworkChat(NetworkMessage message) {
+        if (!this.settings.get().policy().acceptsNetworkChat(localServerId())) {
+            return;
+        }
+
         PayloadEnvelope envelope = PayloadCodec.envelope(message.payload()).orElse(null);
 
         if (envelope == null || envelope.kind() != PayloadKind.CHAT_MESSAGE) {
@@ -286,7 +320,6 @@ public final class ChatService {
         }
 
         String filtered = message;
-        boolean matched = false;
 
         for (String blocked : current.policy().blockedWords()) {
             if (blocked == null || blocked.isBlank()) {
@@ -299,8 +332,6 @@ public final class ChatService {
             if (!lower.contains(word)) {
                 continue;
             }
-
-            matched = true;
 
             if (current.policy().antiSwearAction().equalsIgnoreCase("BLOCK")) {
                 return new AntiSwearResult(message, true);
@@ -333,6 +364,10 @@ public final class ChatService {
         }
 
         return sender.getName();
+    }
+
+    private String localServerId() {
+        return this.network.localServer().nodeId();
     }
 
     private Sound resolveMentionSound() {

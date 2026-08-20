@@ -40,7 +40,7 @@ import java.util.UUID;
 )
 public final class NetworkAdminCommand extends AbstractCommand {
     private static final UUID CONSOLE_ID = new UUID(0L, 0L);
-    private static final String PREFIX = "<gold><bold>NetworkCore</bold>"
+    private static final String PREFIX = "<dark_gray>[<gold><bold>NETWORK</bold><dark_gray>] <gray>"
         + "</gold> <gray>›</gray> ";
     private final NetworkCorePlugin plugin;
     private final NetworkService network;

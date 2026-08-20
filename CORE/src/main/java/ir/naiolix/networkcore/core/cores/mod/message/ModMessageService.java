@@ -11,7 +11,7 @@ import java.util.Map;
 
 public final class ModMessageService {
 
-    private static final String PREFIX = "<gold><bold>NetworkCore</bold>"
+    private static final String PREFIX = "<dark_gray>[<gold><bold>NETWORK</bold><dark_gray>] <gray>"
         + "</gold> <gray>›</gray> ";
 
     private final MiniMessage miniMessage;

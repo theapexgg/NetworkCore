@@ -3,11 +3,14 @@ package ir.naiolix.networkcore.core.cores.chat.service;
 import ir.naiolix.networkcore.common.payload.ChatMessagePayload;
 import ir.naiolix.networkcore.configuration.settings.chat.ChatSettings;
 import ir.naiolix.networkcore.core.cores.chat.message.ChatMessageService;
-import ir.naiolix.networkcore.util.text.PlaceholderBridge;
+import ir.naiolix.networkcore.core.cores.chat.message.ProfileLevelColor;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
+import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import net.kyori.adventure.text.Component;
+import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -23,30 +26,31 @@ public final class ChatFormatService {
     }
 
     public Component publicMessage(ChatMessagePayload payload, Player viewer) {
-        String message = payload.message();
+        String body = payload.message();
 
         if (this.settings.get().policy().mentionHighlight()) {
-            message = highlightMention(
-                message,
+            body = highlightMention(
+                body,
                 VisibilityNames.visibleName(viewer.getUniqueId(), viewer.getName())
             );
         } else {
-            message = this.messages.safe(message);
+            body = this.messages.safe(body);
         }
 
+        String message = coloredMessage(payload.chatColor(), body);
+        String tag = resolveTag(payload.tag());
+        String player = coloredPlayer(payload.prefix(), payload.senderName());
+
         String format = PlaceholderBridge.apply(viewer, this.settings.get().format().publicChat());
-        return this.messages.render(format, Map.of(
-            "server",
-            this.messages.safe(payload.sourceServerId()),
-            "player",
-            this.messages.safe(payload.senderName()),
-            "prefix",
-            this.messages.safeMeta(payload.prefix()),
-            "suffix",
-            this.messages.safeMeta(payload.suffix()),
-            "message",
-            message
-        ));
+        Map<String, String> replacements = new HashMap<>();
+        replacements.put("server", this.messages.safe(payload.sourceServerId()));
+        replacements.put("player", player);
+        replacements.put("prefix", this.messages.safeMeta(payload.prefix()));
+        replacements.put("suffix", this.messages.safeMeta(payload.suffix()));
+        replacements.put("message", message);
+        replacements.put("level", ProfileLevelColor.tagged(safeLevel(payload.profileLevel())));
+        replacements.put("tag", tag);
+        return this.messages.render(format, replacements);
     }
 
     public Component spyMessage(ChatMessagePayload payload) {
@@ -69,6 +73,57 @@ public final class ChatFormatService {
             .toLowerCase(Locale.ROOT);
 
         return message.contains(name);
+    }
+
+    private String resolveTag(String tagId) {
+        String display = this.settings.get().format().tagDisplay(tagId);
+
+        if (display == null || display.isBlank()) {
+            return "";
+        }
+
+        String rendered = this.messages.safeMeta(display.trim());
+
+        if (rendered.isBlank()) {
+            return "";
+        }
+
+        return rendered.endsWith(" ") ? rendered : rendered + " ";
+    }
+
+    private String coloredPlayer(String prefix, String senderName) {
+        String name = this.messages.safe(senderName);
+        String nameColor = trailingLegacyColor(prefix);
+
+        if (nameColor.isBlank()) {
+            return "<gray>" + name + "</gray>";
+        }
+
+        return this.messages.safeMeta(nameColor) + name;
+    }
+
+    private String coloredMessage(String chatColor, String safeBody) {
+        String color = chatColor == null || chatColor.isBlank() ? "&f" : chatColor;
+        return this.messages.safeMeta(color) + safeBody;
+    }
+
+    private String trailingLegacyColor(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            return "&7";
+        }
+
+        String translated = ChatColor.translateAlternateColorCodes('&', prefix);
+        String lastColors = ChatColor.getLastColors(translated);
+
+        if (lastColors == null || lastColors.isEmpty()) {
+            return "&7";
+        }
+
+        return lastColors.replace(ChatColor.COLOR_CHAR, '&');
+    }
+
+    private int safeLevel(int profileLevel) {
+        return profileLevel < 1 ? 1 : profileLevel;
     }
 
     private String highlightMention(String rawMessage, String playerName) {

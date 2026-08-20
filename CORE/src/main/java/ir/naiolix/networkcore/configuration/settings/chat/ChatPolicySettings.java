@@ -2,11 +2,14 @@ package ir.naiolix.networkcore.configuration.settings.chat;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 public record ChatPolicySettings(
     boolean enabled,
     boolean globalChat,
+    boolean receiveNetworkChat,
+    List<String> deferOnServerPrefixes,
     boolean useLuckPermsPrefix,
     boolean useLuckPermsSuffix,
     boolean mentionHighlight,
@@ -28,6 +31,7 @@ public record ChatPolicySettings(
 ) {
 
     public ChatPolicySettings {
+        Objects.requireNonNull(deferOnServerPrefixes, "deferOnServerPrefixes");
         Objects.requireNonNull(chatCooldown, "chatCooldown");
         Objects.requireNonNull(defaultSlowChat, "defaultSlowChat");
         Objects.requireNonNull(chatBypassPermission, "chatBypassPermission");
@@ -37,6 +41,7 @@ public record ChatPolicySettings(
         Objects.requireNonNull(antiSwearAction, "antiSwearAction");
         Objects.requireNonNull(antiSwearReplacement, "antiSwearReplacement");
         Objects.requireNonNull(antiSwearBypassPermission, "antiSwearBypassPermission");
+        deferOnServerPrefixes = List.copyOf(deferOnServerPrefixes);
         blockedWords = List.copyOf(blockedWords);
 
         if (maxMessageLength < 1) {
@@ -46,5 +51,33 @@ public record ChatPolicySettings(
         if (clearChatLines < 1) {
             throw new IllegalArgumentException("clearChatLines must be positive");
         }
+    }
+
+    public boolean deferredOn(String serverId) {
+        if (serverId == null || serverId.isBlank() || deferOnServerPrefixes.isEmpty()) {
+            return false;
+        }
+
+        String lower = serverId.toLowerCase(Locale.ROOT);
+
+        for (String prefix : deferOnServerPrefixes) {
+            if (prefix == null || prefix.isBlank()) {
+                continue;
+            }
+
+            if (lower.startsWith(prefix.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public boolean ownsPublicChat(String serverId) {
+        return enabled && !deferredOn(serverId);
+    }
+
+    public boolean acceptsNetworkChat(String serverId) {
+        return enabled && receiveNetworkChat && !deferredOn(serverId);
     }
 }

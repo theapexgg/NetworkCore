@@ -40,6 +40,8 @@ public final class ChatSettingsResolver {
         ChatPolicySettings policy = new ChatPolicySettings(
             ChatFile.POLICY.ENABLED,
             ChatFile.POLICY.GLOBAL_CHAT,
+            ChatFile.POLICY.RECEIVE_NETWORK_CHAT,
+            list(ChatFile.POLICY.DEFER_ON_SERVER_PREFIXES),
             ChatFile.POLICY.USE_LUCKPERMS_PREFIX,
             ChatFile.POLICY.USE_LUCKPERMS_SUFFIX,
             ChatFile.POLICY.MENTION_HIGHLIGHT,
@@ -62,7 +64,10 @@ public final class ChatSettingsResolver {
         ChatFormatSettings format = new ChatFormatSettings(
             ChatFile.FORMAT.PUBLIC_CHAT,
             ChatFile.FORMAT.SPY_CHAT,
-            ChatFile.FORMAT.MENTION
+            ChatFile.FORMAT.MENTION,
+            ChatFile.FORMAT.TAG_DISPLAYS == null
+                ? java.util.Map.of()
+                : java.util.Map.copyOf(ChatFile.FORMAT.TAG_DISPLAYS)
         );
         ChatMessages messages = new ChatMessages(
             ChatFile.MESSAGES.ONLY_PLAYER,

@@ -46,6 +46,7 @@ public final class MessagingSettingsResolver {
             MessagingFile.MESSAGES.TARGET_IGNORING,
             MessagingFile.MESSAGES.TARGET_VANISHED,
             MessagingFile.MESSAGES.NO_REPLY_TARGET,
+            MessagingFile.MESSAGES.REPLY_TARGET_OFFLINE,
             MessagingFile.MESSAGES.IGNORE_ADDED,
             MessagingFile.MESSAGES.IGNORE_REMOVED,
             MessagingFile.MESSAGES.IGNORE_EMPTY,

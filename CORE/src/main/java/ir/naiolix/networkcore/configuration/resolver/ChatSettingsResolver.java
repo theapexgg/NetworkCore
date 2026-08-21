@@ -7,12 +7,27 @@ import ir.naiolix.networkcore.configuration.settings.chat.ChatFormatSettings;
 import ir.naiolix.networkcore.configuration.settings.chat.ChatMessages;
 import ir.naiolix.networkcore.configuration.settings.chat.ChatPolicySettings;
 import ir.naiolix.networkcore.configuration.settings.chat.ChatSettings;
+import ir.naiolix.networkcore.core.cores.chat.format.ChatFormatDefaults;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
 
 public final class ChatSettingsResolver {
+
+    private final Supplier<Map<String, String>> catalogTagDisplays;
+
+    public ChatSettingsResolver() {
+        this(Map::of);
+    }
+
+    public ChatSettingsResolver(Supplier<Map<String, String>> catalogTagDisplays) {
+        this.catalogTagDisplays = catalogTagDisplays == null ? Map::of : catalogTagDisplays;
+    }
 
     public ChatSettings resolve() {
         ChatCommandSettings commands = new ChatCommandSettings(
@@ -62,12 +77,10 @@ public final class ChatSettingsResolver {
             list(ChatFile.POLICY.BLOCKED_WORDS)
         );
         ChatFormatSettings format = new ChatFormatSettings(
-            ChatFile.FORMAT.PUBLIC_CHAT,
+            ChatFormatDefaults.normalizePublicChat(ChatFile.FORMAT.PUBLIC_CHAT),
             ChatFile.FORMAT.SPY_CHAT,
             ChatFile.FORMAT.MENTION,
-            ChatFile.FORMAT.TAG_DISPLAYS == null
-                ? java.util.Map.of()
-                : java.util.Map.copyOf(ChatFile.FORMAT.TAG_DISPLAYS)
+            mergeTagDisplays()
         );
         ChatMessages messages = new ChatMessages(
             ChatFile.MESSAGES.ONLY_PLAYER,
@@ -96,6 +109,29 @@ public final class ChatSettingsResolver {
         );
 
         return new ChatSettings(commands, policy, format, messages);
+    }
+
+    private Map<String, String> mergeTagDisplays() {
+        Map<String, String> catalog = this.catalogTagDisplays.get();
+        Map<String, String> merged = new LinkedHashMap<>(
+            catalog == null ? Map.of() : catalog
+        );
+
+        if (ChatFile.FORMAT.TAG_DISPLAYS != null) {
+            for (Map.Entry<String, String> entry : ChatFile.FORMAT.TAG_DISPLAYS.entrySet()) {
+                if (entry.getKey() == null || entry.getKey().isBlank()) {
+                    continue;
+                }
+
+                if (entry.getValue() == null || entry.getValue().isBlank()) {
+                    continue;
+                }
+
+                merged.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue().trim());
+            }
+        }
+
+        return Map.copyOf(merged);
     }
 
     private List<String> list(Collection<String> values) {

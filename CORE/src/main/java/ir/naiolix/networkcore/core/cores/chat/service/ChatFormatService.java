@@ -3,6 +3,7 @@ package ir.naiolix.networkcore.core.cores.chat.service;
 import ir.naiolix.networkcore.common.payload.ChatMessagePayload;
 import ir.naiolix.networkcore.configuration.settings.chat.ChatSettings;
 import ir.naiolix.networkcore.core.cores.chat.message.ChatMessageService;
+import ir.naiolix.networkcore.core.cores.chat.message.LegacyColorMapper;
 import ir.naiolix.networkcore.core.cores.chat.message.ProfileLevelColor;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
@@ -37,6 +38,8 @@ public final class ChatFormatService {
             body = this.messages.safe(body);
         }
 
+        // Chat-color UIs often inject raw & codes (e.g. &f&l). Convert them here.
+        body = LegacyColorMapper.toMiniMessage(body);
         String message = coloredMessage(payload.chatColor(), body);
         String tag = resolveTag(payload.tag());
         String player = coloredPlayer(payload.prefix(), payload.senderName());
@@ -45,7 +48,7 @@ public final class ChatFormatService {
         Map<String, String> replacements = new HashMap<>();
         replacements.put("server", this.messages.safe(payload.sourceServerId()));
         replacements.put("player", player);
-        replacements.put("prefix", this.messages.safeMeta(payload.prefix()));
+        replacements.put("prefix", spacedMeta(payload.prefix()));
         replacements.put("suffix", this.messages.safeMeta(payload.suffix()));
         replacements.put("message", message);
         replacements.put("level", ProfileLevelColor.tagged(safeLevel(payload.profileLevel())));
@@ -73,6 +76,16 @@ public final class ChatFormatService {
             .toLowerCase(Locale.ROOT);
 
         return message.contains(name);
+    }
+
+    private String spacedMeta(String value) {
+        String rendered = this.messages.safeMeta(value);
+
+        if (rendered.isBlank()) {
+            return "";
+        }
+
+        return rendered.endsWith(" ") ? rendered : rendered + " ";
     }
 
     private String resolveTag(String tagId) {
@@ -103,7 +116,8 @@ public final class ChatFormatService {
     }
 
     private String coloredMessage(String chatColor, String safeBody) {
-        String color = chatColor == null || chatColor.isBlank() ? "&f" : chatColor;
+        String color = chatColor == null || chatColor.isBlank() ? "&f" : chatColor.trim();
+        color = color.replace(ChatColor.COLOR_CHAR, '&');
         return this.messages.safeMeta(color) + safeBody;
     }
 

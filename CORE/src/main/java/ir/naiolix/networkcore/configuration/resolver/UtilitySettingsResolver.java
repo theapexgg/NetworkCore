@@ -123,7 +123,10 @@ public final class UtilitySettingsResolver {
             state(UtilityFile.COMMANDS.ENCHANT_ENABLED, UtilityFile.COMMANDS.ENCHANT_ALIASES,
                 UtilityFile.COMMANDS.ENCHANT_PERMISSION),
             state(UtilityFile.COMMANDS.EXP_ENABLED, UtilityFile.COMMANDS.EXP_ALIASES,
-                UtilityFile.COMMANDS.EXP_PERMISSION)
+                UtilityFile.COMMANDS.EXP_PERMISSION),
+            state(UtilityFile.COMMANDS.JOIN_NOTIFY_ENABLED,
+                UtilityFile.COMMANDS.JOIN_NOTIFY_ALIASES,
+                UtilityFile.COMMANDS.JOIN_NOTIFY_PERMISSION)
         );
     }
 
@@ -225,7 +228,10 @@ public final class UtilitySettingsResolver {
             UtilityFile.MESSAGES.HELP_GIVE,
             UtilityFile.MESSAGES.HELP_ITEM,
             UtilityFile.MESSAGES.HELP_ENCHANT,
-            UtilityFile.MESSAGES.HELP_EXP
+            UtilityFile.MESSAGES.HELP_EXP,
+            UtilityFile.MESSAGES.JOIN_NOTIFY_ENABLED_MESSAGE,
+            UtilityFile.MESSAGES.JOIN_NOTIFY_DISABLED_MESSAGE,
+            UtilityFile.MESSAGES.HELP_JOIN_NOTIFY
         );
     }
 

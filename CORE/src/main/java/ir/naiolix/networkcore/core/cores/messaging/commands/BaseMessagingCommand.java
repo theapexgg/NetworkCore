@@ -35,10 +35,6 @@ public abstract class BaseMessagingCommand extends AbstractCommand {
         };
 
         this.messages.send(sender, message);
-
-        if (failed == Failed.INVALID_ARGUMENT) {
-            help(sender);
-        }
     }
 
     protected MessagingSettings settings() {

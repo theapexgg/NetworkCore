@@ -6,10 +6,7 @@ import ir.naiolix.networkcore.configuration.settings.messaging.MessagingSettings
 import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.messaging.message.MessagingMessageService;
 import ir.naiolix.networkcore.core.cores.messaging.service.PrivateMessageService;
-import ir.naiolix.networkcore.core.cores.utility.UtilityCore;
-import ir.naiolix.networkcore.core.cores.utility.visibility.CommandSenderView;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
-import ir.naiolix.networkcore.libraries.command.Failed;
 import ir.naiolix.networkcore.libraries.command.SenderType;
 import ir.naiolix.networkcore.libraries.command.annotation.CommandSpec;
 import ir.naiolix.networkcore.libraries.command.suggestion.Suggests;
@@ -18,6 +15,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 @CommandSpec(
@@ -58,7 +56,7 @@ public final class MsgCommand extends BaseMessagingCommand {
     @Override
     public void execute(CommandSender sender, List<String> arguments) {
         if (arguments.size() < 2) {
-            failed(sender, arguments, Failed.INVALID_ARGUMENT);
+            help(sender);
             return;
         }
 
@@ -73,7 +71,7 @@ public final class MsgCommand extends BaseMessagingCommand {
             message
         ).whenComplete((result, throwable) -> this.plugin.getServer().getScheduler().runTask(
             this.plugin,
-            () -> sendResult(sender, result, throwable)
+            () -> sendResult(sender, targetName, result, throwable)
         ));
     }
 
@@ -82,18 +80,9 @@ public final class MsgCommand extends BaseMessagingCommand {
         messageService().send(sender, settings().messages().helpMsg());
     }
 
-    private boolean canSee(CommandSender sender, java.util.UUID targetId) {
-        UtilityCore core = UtilityCore.current();
-
-        if (core == null || core.visibility() == null) {
-            return true;
-        }
-
-        return core.visibility().canContact(new CommandSenderView(sender), targetId);
-    }
-
     private void sendResult(
         CommandSender sender,
+        String targetName,
         PrivateMessageResult result,
         Throwable throwable
     ) {
@@ -102,24 +91,23 @@ public final class MsgCommand extends BaseMessagingCommand {
             return;
         }
 
+        Map<String, String> player = Map.of("player", messageService().userText(targetName));
+
         switch (result) {
-            case SENT -> { }
+            case SENT, NO_REPLY_TARGET -> { }
             case EMPTY_MESSAGE -> messageService().send(
                 sender,
                 settings().messages().emptyMessage()
             );
             case SENDER_MUTED -> messageService().send(sender, settings().messages().muted());
-            case TARGET_NOT_FOUND -> messageService().send(
+            case TARGET_NOT_FOUND, TARGET_VANISHED -> messageService().send(
                 sender,
-                settings().messages().playerNotFound()
+                settings().messages().playerNotFound(),
+                player
             );
             case TARGET_IGNORING -> messageService().send(
                 sender,
                 settings().messages().targetIgnoring()
-            );
-            case TARGET_VANISHED -> messageService().send(
-                sender,
-                settings().messages().targetVanished()
             );
             case RATE_LIMITED -> messageService().send(sender, settings().messages().rateLimited());
             case SELF_MESSAGE -> messageService().send(sender, settings().messages().selfMessage());

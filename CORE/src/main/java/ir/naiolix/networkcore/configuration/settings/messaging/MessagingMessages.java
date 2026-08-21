@@ -13,6 +13,7 @@ public record MessagingMessages(
     String targetIgnoring,
     String targetVanished,
     String noReplyTarget,
+    String replyTargetOffline,
     String ignoreAdded,
     String ignoreRemoved,
     String ignoreEmpty,

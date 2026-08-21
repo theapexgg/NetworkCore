@@ -1,8 +1,6 @@
 package ir.naiolix.networkcore.core.cores.messaging.message;
 
 import ir.naiolix.networkcore.util.compat.LegacyText;
-
-import ir.naiolix.networkcore.configuration.ConfigurationManager;
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -11,13 +9,15 @@ import org.bukkit.entity.Player;
 
 import java.util.Map;
 
+/**
+ * Messaging lines are self-contained (Apex {@code PM »} channel style).
+ * Do not prepend the global NetworkCore theme prefix.
+ */
 public final class MessagingMessageService {
 
-    private final ConfigurationManager configuration;
     private final MiniMessage miniMessage;
 
-    public MessagingMessageService(ConfigurationManager configuration) {
-        this.configuration = configuration;
+    public MessagingMessageService(ir.naiolix.networkcore.configuration.ConfigurationManager ignored) {
         this.miniMessage = MiniMessage.miniMessage();
     }
 
@@ -26,10 +26,7 @@ public final class MessagingMessageService {
     }
 
     public void send(CommandSender sender, String template, Map<String, String> replacements) {
-        Component prefix = this.configuration.globalSettings().theme().prefix();
-        Component message = this.miniMessage.deserialize(apply(sender, template, replacements));
-
-        LegacyText.send(sender, prefix.append(Component.space()).append(message));
+        LegacyText.send(sender, this.miniMessage.deserialize(apply(sender, template, replacements)));
     }
 
     public Component render(String template, Map<String, String> replacements) {

@@ -26,6 +26,7 @@ import ir.naiolix.networkcore.util.frequency.FrequencyService;
 import ir.naiolix.networkcore.util.frequency.FrequencyType;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -200,6 +201,13 @@ public final class ChatService {
         ChatSettings current,
         NetworkPlayerActivity activity
     ) {
+        String chatColor = resolveChatColor(player, activity);
+        message = stripInjectedChatColor(message, chatColor);
+
+        if (canUseMessageColors(player)) {
+            message = ChatColor.translateAlternateColorCodes('&', message);
+        }
+
         ChatMessagePayload payload = payload(player, message, current, activity);
         String target = current.policy().globalChat()
             ? "*"
@@ -239,9 +247,7 @@ public final class ChatService {
         String prefix = VisibilityNames.visiblePrefix(player.getUniqueId(), realPrefix);
         String suffix = VisibilityNames.visibleSuffix(player.getUniqueId(), realSuffix);
         int profileLevel = activity == null ? 1 : Math.max(1, activity.profileLevel());
-        String chatColor = activity == null || activity.globals() == null
-            ? "&f"
-            : activity.globals().chatColor();
+        String chatColor = resolveChatColor(player, activity);
         String tag = activity == null || activity.globals() == null
             ? null
             : activity.globals().activeTag();
@@ -393,6 +399,81 @@ public final class ChatService {
             FrequencyType.CHAT,
             current.policy().chatCooldown()
         );
+    }
+
+    private String resolveChatColor(Player player, NetworkPlayerActivity activity) {
+        String configured = activity == null || activity.globals() == null
+            ? "&f"
+            : activity.globals().chatColor();
+        return plainWhiteIfNeeded(configured);
+    }
+
+    /**
+     * White + format codes (&f&l, &l&f, etc.) should render as plain white, not bold.
+     */
+    private String plainWhiteIfNeeded(String chatColor) {
+        if (chatColor == null || chatColor.isBlank()) {
+            return "&f";
+        }
+
+        String normalized = chatColor.replace(ChatColor.COLOR_CHAR, '&').trim();
+        String significant = normalized.toLowerCase(Locale.ROOT)
+            .replace("&l", "")
+            .replace("&o", "")
+            .replace("&n", "")
+            .replace("&m", "")
+            .replace("&k", "")
+            .replace("&r", "");
+
+        if (significant.isBlank() || significant.equals("&f")) {
+            return "&f";
+        }
+
+        return normalized;
+    }
+    private boolean canUseMessageColors(Player player) {
+        return player.isOp()
+            || canBypass(player, "networkcore.chat.color")
+            || canBypass(player, "apex.chat.color");
+    }
+
+    private String stripInjectedChatColor(String message, String chatColor) {
+        if (message == null || message.isEmpty()) {
+            return message;
+        }
+
+        String body = message;
+        String color = chatColor == null || chatColor.isBlank()
+            ? ""
+            : chatColor.replace(ChatColor.COLOR_CHAR, '&').trim();
+
+        if (!color.isEmpty() && body.startsWith(color)) {
+            body = body.substring(color.length());
+        }
+
+        // Chat-color UIs often prepend &f&l even when the effective color is plain white.
+        for (String injected : new String[] {"&f&l", "&l&f", "&f&o", "&o&f"}) {
+            if (body.regionMatches(true, 0, injected, 0, injected.length())) {
+                body = body.substring(injected.length());
+                break;
+            }
+        }
+
+        while (body.length() >= 2) {
+            char marker = body.charAt(0);
+            if (marker != '&' && marker != ChatColor.COLOR_CHAR) {
+                break;
+            }
+
+            char code = Character.toLowerCase(body.charAt(1));
+            if ("0123456789abcdefklmnor".indexOf(code) < 0) {
+                break;
+            }
+
+            body = body.substring(2);
+        }
+
+        return body;
     }
 
     private boolean canBypass(Player player, String permission) {

@@ -16,6 +16,8 @@ import ir.naiolix.networkcore.configuration.files.UtilityFile;
 import ir.naiolix.networkcore.configuration.providers.ComponentProvider;
 import ir.naiolix.networkcore.configuration.resolver.ComponentResolver;
 import ir.naiolix.networkcore.configuration.resolver.ChatSettingsResolver;
+import ir.naiolix.networkcore.core.cores.chat.format.ChatFormatDefaults;
+import ir.naiolix.networkcore.core.cores.chat.format.ChatTagCatalog;
 import ir.naiolix.networkcore.configuration.resolver.GrantSettingsResolver;
 import ir.naiolix.networkcore.configuration.resolver.MessagingSettingsResolver;
 import ir.naiolix.networkcore.configuration.resolver.ModSettingsResolver;
@@ -69,6 +71,7 @@ public final class ConfigurationManager {
     private final StaffSettingsResolver staffSettingsResolver;
     private final PunishmentSettingsResolver punishmentSettingsResolver;
     private final ReportSettingsResolver reportSettingsResolver;
+    private final ChatTagCatalog chatTagCatalog;
     private final ChatSettingsResolver chatSettingsResolver;
     private final GrantSettingsResolver grantSettingsResolver;
     private final ModSettingsResolver modSettingsResolver;
@@ -102,7 +105,8 @@ public final class ConfigurationManager {
         this.staffSettingsResolver = new StaffSettingsResolver();
         this.punishmentSettingsResolver = new PunishmentSettingsResolver();
         this.reportSettingsResolver = new ReportSettingsResolver();
-        this.chatSettingsResolver = new ChatSettingsResolver();
+        this.chatTagCatalog = new ChatTagCatalog(plugin);
+        this.chatSettingsResolver = new ChatSettingsResolver(this.chatTagCatalog::displays);
         this.grantSettingsResolver = new GrantSettingsResolver();
         this.modSettingsResolver = new ModSettingsResolver();
         this.utilitySettingsResolver = new UtilitySettingsResolver();
@@ -167,6 +171,8 @@ public final class ConfigurationManager {
         this.messagingFile.load();
         this.staffFile.load();
         this.chatFile.load();
+        migrateLegacyChatFormat();
+        this.chatTagCatalog.reload();
         this.punishmentFile.load();
         this.reportFile.load();
         this.grantFile.load();
@@ -184,6 +190,8 @@ public final class ConfigurationManager {
         this.messagingFile.load();
         this.staffFile.load();
         this.chatFile.load();
+        migrateLegacyChatFormat();
+        this.chatTagCatalog.reload();
         this.punishmentFile.load();
         this.reportFile.load();
         this.grantFile.load();
@@ -266,6 +274,22 @@ public final class ConfigurationManager {
         this.modSettings = resolvedMod;
         this.utilitySettings = resolvedUtility;
         this.travelSettings = resolvedTravel;
+    }
+
+
+    private void migrateLegacyChatFormat() {
+        String current = ChatFile.FORMAT.PUBLIC_CHAT;
+        String normalized = ChatFormatDefaults.normalizePublicChat(current);
+
+        if (normalized.equals(current == null ? "" : current.trim())) {
+            return;
+        }
+
+        ChatFile.FORMAT.PUBLIC_CHAT = normalized;
+        this.chatFile.save();
+        this.plugin.getLogger().info(
+            "Migrated cores/chat.yml public-chat to Apex format (tag/level/rank/name)."
+        );
     }
 
     private void createDirectories() {

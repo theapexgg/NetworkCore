@@ -33,6 +33,18 @@ public final class LegacyColorMapper {
     }
 
     public static String toMiniMessage(String value) {
+        return toMiniMessage(value, true);
+    }
+
+    /**
+     * Converts section-sign color codes only. Ampersand codes stay literal
+     * (used for chat bodies where & translation is permission-gated at send time).
+     */
+    public static String sectionToMiniMessage(String value) {
+        return toMiniMessage(value, false);
+    }
+
+    private static String toMiniMessage(String value, boolean ampersand) {
         if (value == null || value.isBlank()) {
             return "";
         }
@@ -41,8 +53,9 @@ public final class LegacyColorMapper {
 
         for (int index = 0; index < value.length(); index++) {
             char current = value.charAt(index);
+            boolean colorToken = current == '§' || (ampersand && current == '&');
 
-            if ((current == '&' || current == '§') && index + 1 < value.length()) {
+            if (colorToken && index + 1 < value.length()) {
                 String replacement = COLORS.get(Character.toLowerCase(value.charAt(index + 1)));
 
                 if (replacement != null) {

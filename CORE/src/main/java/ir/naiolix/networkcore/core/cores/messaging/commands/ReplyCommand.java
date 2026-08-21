@@ -6,7 +6,6 @@ import ir.naiolix.networkcore.configuration.settings.messaging.MessagingSettings
 import ir.naiolix.networkcore.core.cores.messaging.message.MessagingMessageService;
 import ir.naiolix.networkcore.core.cores.messaging.service.PrivateMessageService;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
-import ir.naiolix.networkcore.libraries.command.Failed;
 import ir.naiolix.networkcore.libraries.command.SenderType;
 import ir.naiolix.networkcore.libraries.command.annotation.CommandSpec;
 import org.bukkit.command.CommandSender;
@@ -40,7 +39,7 @@ public final class ReplyCommand extends BaseMessagingCommand {
     @Override
     public void execute(CommandSender sender, List<String> arguments) {
         if (arguments.isEmpty()) {
-            failed(sender, arguments, Failed.INVALID_ARGUMENT);
+            help(sender);
             return;
         }
 
@@ -75,9 +74,13 @@ public final class ReplyCommand extends BaseMessagingCommand {
 
         switch (result) {
             case SENT -> { }
-            case TARGET_NOT_FOUND -> messageService().send(
+            case NO_REPLY_TARGET -> messageService().send(
                 sender,
                 settings().messages().noReplyTarget()
+            );
+            case TARGET_NOT_FOUND, TARGET_VANISHED -> messageService().send(
+                sender,
+                settings().messages().replyTargetOffline()
             );
             case EMPTY_MESSAGE -> messageService().send(
                 sender,

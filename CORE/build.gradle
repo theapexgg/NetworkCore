@@ -2,6 +2,14 @@ plugins {
     id 'com.gradleup.shadow'
 }
 
+// Temporarily exclude unfinished gift-card / Apex-import sources that still
+// target the pre-strip PlayerNetworkService API (a734b95).
+sourceSets.main.java {
+    exclude '**/GiftCardCommand.java'
+    exclude '**/TebexGiftCardService.java'
+    exclude '**/ApexPlayerImportService.java'
+}
+
 dependencies {
     implementation project(':API')
     implementation project(':COMMON')

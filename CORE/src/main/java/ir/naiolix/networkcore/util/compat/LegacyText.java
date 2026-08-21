@@ -3,8 +3,11 @@ package ir.naiolix.networkcore.util.compat;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 
 public final class LegacyText {
 
@@ -54,8 +57,19 @@ public final class LegacyText {
     }
 
     public static void send(CommandSender sender, Component component) {
-        if (sender != null) {
-            sender.sendMessage(serialize(component));
+        if (sender == null || component == null) {
+            return;
         }
+
+        String legacy = serialize(component);
+
+        // Shaded Adventure Component is not Paper's Component — use Bungee legacy.
+        if (sender instanceof Player player) {
+            BaseComponent[] components = TextComponent.fromLegacyText(legacy);
+            player.spigot().sendMessage(components);
+            return;
+        }
+
+        sender.sendMessage(legacy);
     }
 }

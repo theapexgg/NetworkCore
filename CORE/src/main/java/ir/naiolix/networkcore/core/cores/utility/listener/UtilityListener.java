@@ -4,6 +4,7 @@ import ir.naiolix.networkcore.configuration.settings.utility.UtilitySettings;
 import ir.naiolix.networkcore.core.cores.utility.service.AfkService;
 import ir.naiolix.networkcore.core.cores.utility.service.BackService;
 import ir.naiolix.networkcore.core.cores.utility.service.GodModeService;
+import ir.naiolix.networkcore.core.cores.utility.service.JoinNotifyService;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -20,17 +21,20 @@ public final class UtilityListener implements Listener {
     private final GodModeService godMode;
     private final BackService back;
     private final AfkService afk;
+    private final JoinNotifyService joinNotify;
 
     public UtilityListener(
         Supplier<UtilitySettings> settings,
         GodModeService godMode,
         BackService back,
-        AfkService afk
+        AfkService afk,
+        JoinNotifyService joinNotify
     ) {
         this.settings = settings;
         this.godMode = godMode;
         this.back = back;
         this.afk = afk;
+        this.joinNotify = joinNotify;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -65,5 +69,6 @@ public final class UtilityListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         this.godMode.clear(event.getPlayer().getUniqueId());
         this.afk.clear(event.getPlayer().getUniqueId());
+        this.joinNotify.clear(event.getPlayer().getUniqueId());
     }
 }

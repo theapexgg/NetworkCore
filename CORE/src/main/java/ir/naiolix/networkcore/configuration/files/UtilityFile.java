@@ -56,6 +56,7 @@ public final class UtilityFile extends StaticConfig {
         public static boolean MORE_ENABLED = true;
         public static boolean ENCHANT_ENABLED = true;
         public static boolean EXP_ENABLED = true;
+        public static boolean JOIN_NOTIFY_ENABLED = true;
 
         public static List<String> FLY_ALIASES = List.of();
         public static List<String> GOD_ALIASES = List.of();
@@ -104,6 +105,7 @@ public final class UtilityFile extends StaticConfig {
         public static List<String> MORE_ALIASES = List.of("stack");
         public static List<String> ENCHANT_ALIASES = List.of("enchanting");
         public static List<String> EXP_ALIASES = List.of("xp");
+        public static List<String> JOIN_NOTIFY_ALIASES = List.of("jn", "connectionnotify");
 
         public static String FLY_PERMISSION = "networkcore.utility.fly";
         public static String GOD_PERMISSION = "networkcore.utility.god";
@@ -152,6 +154,7 @@ public final class UtilityFile extends StaticConfig {
         public static String MORE_PERMISSION = "networkcore.utility.more";
         public static String ENCHANT_PERMISSION = "networkcore.utility.enchant";
         public static String EXP_PERMISSION = "networkcore.utility.exp";
+        public static String JOIN_NOTIFY_PERMISSION = "networkcore.utility.joinnotify";
     }
 
     public static class POLICY {
@@ -290,6 +293,11 @@ public final class UtilityFile extends StaticConfig {
         public static String HELP_ENCHANT = "<gray>Use <yellow>/enchant <enchantment> "
             + "[level]</yellow>.";
         public static String HELP_EXP = "<gray>Use <yellow>/exp <amount> [player]</yellow>";
+        public static String JOIN_NOTIFY_ENABLED_MESSAGE = "<gray>Join and leave alerts are now "
+            + "<yellow>enabled</yellow><gray>.";
+        public static String JOIN_NOTIFY_DISABLED_MESSAGE = "<gray>Join and leave alerts are now "
+            + "<yellow>disabled</yellow><gray>.";
+        public static String HELP_JOIN_NOTIFY = "<gray>Use <yellow>/joinnotify</yellow>";
     }
 
     public UtilityFile(File file, ConfigHandler handler) {

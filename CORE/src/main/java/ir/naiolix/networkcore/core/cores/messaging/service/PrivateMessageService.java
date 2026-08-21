@@ -129,7 +129,7 @@ public final class PrivateMessageService implements MessagingService {
         Optional<ReplyTarget> replyTarget = this.replyCache.find(senderId, REPLY_TTL);
 
         if (replyTarget.isEmpty()) {
-            return completed(PrivateMessageResult.TARGET_NOT_FOUND);
+            return completed(PrivateMessageResult.NO_REPLY_TARGET);
         }
 
         ReplyTarget target = replyTarget.get();

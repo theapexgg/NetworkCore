@@ -4,6 +4,7 @@ public enum PrivateMessageResult {
     SENT,
     SENDER_MUTED,
     TARGET_NOT_FOUND,
+    NO_REPLY_TARGET,
     TARGET_IGNORING,
     TARGET_VANISHED,
     RATE_LIMITED,

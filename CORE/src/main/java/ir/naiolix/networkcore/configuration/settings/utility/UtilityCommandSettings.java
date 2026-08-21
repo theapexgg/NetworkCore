@@ -49,7 +49,8 @@ public record UtilityCommandSettings(
     UtilityCommandState item,
     UtilityCommandState more,
     UtilityCommandState enchant,
-    UtilityCommandState exp
+    UtilityCommandState exp,
+    UtilityCommandState joinNotify
 ) {
 
     public UtilityCommandSettings {
@@ -100,5 +101,6 @@ public record UtilityCommandSettings(
         Objects.requireNonNull(more, "more");
         Objects.requireNonNull(enchant, "enchant");
         Objects.requireNonNull(exp, "exp");
+        Objects.requireNonNull(joinNotify, "joinNotify");
     }
 }

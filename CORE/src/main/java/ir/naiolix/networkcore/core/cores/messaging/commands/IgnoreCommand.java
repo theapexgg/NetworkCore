@@ -8,7 +8,6 @@ import ir.naiolix.networkcore.core.cores.messaging.message.MessagingMessageServi
 import ir.naiolix.networkcore.core.cores.messaging.service.PrivateMessageService;
 import ir.naiolix.networkcore.core.cores.player.service.PlayerNetworkApiService;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
-import ir.naiolix.networkcore.libraries.command.Failed;
 import ir.naiolix.networkcore.libraries.command.SenderType;
 import ir.naiolix.networkcore.libraries.command.annotation.CommandSpec;
 import ir.naiolix.networkcore.libraries.command.suggestion.Suggests;
@@ -65,7 +64,7 @@ public final class IgnoreCommand extends BaseMessagingCommand {
     @Override
     public void execute(CommandSender sender, List<String> arguments) {
         if (arguments.size() != 1) {
-            failed(sender, arguments, Failed.INVALID_ARGUMENT);
+            help(sender);
             return;
         }
 
@@ -74,7 +73,11 @@ public final class IgnoreCommand extends BaseMessagingCommand {
             if (throwable != null || target.isEmpty()) {
                 this.plugin.getServer().getScheduler().runTask(
                     this.plugin,
-                    () -> messageService().send(sender, settings().messages().playerNotFound())
+                    () -> messageService().send(
+                        sender,
+                        settings().messages().playerNotFound(),
+                        Map.of("player", messageService().userText(arguments.getFirst()))
+                    )
                 );
                 return;
             }
@@ -94,13 +97,15 @@ public final class IgnoreCommand extends BaseMessagingCommand {
             NetworkPlayerSnapshot snapshot = online.orElse(null);
 
             if (snapshot != null) {
-                NetworkPlayerActivity activity = new NetworkPlayerActivity(
+                NetworkPlayerActivity activity = NetworkPlayerActivity.of(
                     snapshot.uniqueId(),
                     snapshot.name(),
                     snapshot.serverId(),
                     snapshot.updatedAt(),
                     null,
-                    true
+                    true,
+                    null,
+                    null
                 );
                 return CompletableFuture.completedFuture(Optional.of(activity));
             }
@@ -149,6 +154,6 @@ public final class IgnoreCommand extends BaseMessagingCommand {
         String template = added
             ? settings().messages().ignoreAdded()
             : settings().messages().ignoreRemoved();
-        messageService().send(sender, template, Map.of("player", targetName));
+        messageService().send(sender, template, Map.of("player", messageService().userText(targetName)));
     }
 }

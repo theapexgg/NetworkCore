@@ -9,7 +9,7 @@ import java.util.List;
 public final class MessagingFile extends StaticConfig {
 
     public static class COMMANDS {
-        public static List<String> MSG_ALIASES = List.of("tell", "w");
+        public static List<String> MSG_ALIASES = List.of("tell", "w", "pm", "m");
         public static List<String> REPLY_ALIASES = List.of("r");
         public static List<String> IGNORE_ALIASES = List.of();
         public static List<String> IGNORELIST_ALIASES = List.of();
@@ -27,35 +27,36 @@ public final class MessagingFile extends StaticConfig {
     }
 
     public static class MESSAGES {
-        public static String ONLY_PLAYER = "<red>This command is only available in-game.";
-        public static String NO_PERMISSION = "<red>You do not have access to private messaging.";
-        public static String INVALID_ARGUMENT = "<red>Missing message details. "
-            + "<gray>Use the example below.</gray>";
-        public static String PLAYER_NOT_FOUND = "<red>That player is not online on the network.";
-        public static String ERROR = "<red>NetworkCore could not send that message.";
-        public static String EMPTY_MESSAGE = "<red>Your message cannot be empty.";
-        public static String SELF_MESSAGE = "<red>You cannot message yourself.";
-        public static String RATE_LIMITED = "<red>You are messaging too fast. "
-            + "<gray>Please slow down.</gray>";
-        public static String MUTED = "<red>You cannot send private messages while muted.";
-        public static String TARGET_VANISHED = "<red>That player is not available.";
-        public static String TARGET_IGNORING = "<red>That player is ignoring your messages.";
-        public static String NO_REPLY_TARGET = "<red>You do not have anyone to reply to yet.";
-        public static String IGNORE_ADDED = "<gray>You are now ignoring "
-            + "<yellow>{player}</yellow><gray>.";
-        public static String IGNORE_REMOVED = "<gray>You are no longer ignoring "
-            + "<yellow>{player}</yellow><gray>.";
-        public static String IGNORE_EMPTY = "<gray>You are not ignoring anyone.";
-        public static String IGNORE_LIST_HEADER = "<gray>Ignored players: "
-            + "<yellow>{players}</yellow><gray>.";
-        public static String PRIVATE_SENT = "<dark_gray>[<yellow>To {target}</yellow>"
-            + "<dark_gray>] <white>{message}</white>";
-        public static String PRIVATE_RECEIVED = "<dark_gray>[<yellow>From {sender}</yellow>"
-            + "<dark_gray>] <white>{message}</white>";
-        public static String HELP_MSG = "<gray>Use <yellow>/msg <player> <message></yellow>";
-        public static String HELP_REPLY = "<gray>Use <yellow>/reply <message></yellow>";
-        public static String HELP_IGNORE = "<gray>Use <yellow>/ignore <player></yellow>";
-        public static String HELP_IGNORELIST = "<gray>Use <yellow>/ignorelist</yellow>";
+        /** Apex-style channel: gold bold PM + dark chevron (no NetworkCore theme prefix). */
+        private static final String PM = "<gold><bold>PM</bold></gold> <dark_gray>»</dark_gray> ";
+
+        public static String ONLY_PLAYER = PM + "<red>This command is only available in-game.";
+        public static String NO_PERMISSION = PM + "<red>You do not have access to private messaging.";
+        public static String INVALID_ARGUMENT = "<red>Usage: /msg <player> <message>";
+        public static String PLAYER_NOT_FOUND = PM + "<red>{player}</red> <gray>is not online.";
+        public static String ERROR = PM + "<red>Could not send that message.";
+        public static String EMPTY_MESSAGE = PM + "<red>Your message cannot be empty.";
+        public static String SELF_MESSAGE = PM + "<gray>You cannot message yourself.";
+        public static String RATE_LIMITED = PM + "<red>You are messaging too fast — slow down.";
+        public static String MUTED = PM + "<red>You cannot send private messages while muted.";
+        public static String TARGET_VANISHED = PM + "<red>{player}</red> <gray>is not online.";
+        public static String TARGET_IGNORING = PM + "<gray>That player has you <yellow>ignored</yellow><gray>.";
+        public static String NO_REPLY_TARGET = PM
+            + "<gray>You have no recent conversation to reply to.";
+        public static String REPLY_TARGET_OFFLINE = PM + "<gray>That player is no longer online.";
+        public static String IGNORE_ADDED = PM + "<gray>Now ignoring <white>{player}</white><gray>."
+            + " They can no longer message you.";
+        public static String IGNORE_REMOVED = PM + "<gray>No longer ignoring <white>{player}</white><gray>.";
+        public static String IGNORE_EMPTY = PM + "<gray>You are not ignoring anyone.";
+        public static String IGNORE_LIST_HEADER = PM + "<gray>Ignored: <yellow>{players}</yellow><gray>.";
+        public static String PRIVATE_SENT = PM + "<gray>To </gray>{target}<dark_gray>: </dark_gray>"
+            + "<gray>{message}</gray>";
+        public static String PRIVATE_RECEIVED = PM + "<gray>From </gray>{sender}<dark_gray>: </dark_gray>"
+            + "<white>{message}</white>";
+        public static String HELP_MSG = "<red>Usage: /msg <player> <message>";
+        public static String HELP_REPLY = "<red>Usage: /r <message>";
+        public static String HELP_IGNORE = "<red>Usage: /ignore <player>";
+        public static String HELP_IGNORELIST = "<red>Usage: /ignorelist";
     }
 
     public MessagingFile(File file, ConfigHandler handler) {

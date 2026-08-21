@@ -116,13 +116,15 @@ public final class PlayerActivityRepository extends MongoRepository {
     }
 
     private NetworkPlayerActivity toActivity(PlayerActivityRecord record) {
-        return new NetworkPlayerActivity(
+        return NetworkPlayerActivity.of(
             record.uniqueId(),
             record.name(),
             record.lastKnownServer(),
             record.lastLogin(),
             record.lastLogout(),
-            record.online()
+            record.online(),
+            null,
+            null
         );
     }
 

@@ -85,7 +85,10 @@ public record UtilityMessages(
     String helpGive,
     String helpItem,
     String helpEnchant,
-    String helpExp
+    String helpExp,
+    String joinNotifyEnabled,
+    String joinNotifyDisabled,
+    String helpJoinNotify
 ) {
 
     public UtilityMessages {

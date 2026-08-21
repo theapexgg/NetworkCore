@@ -20,6 +20,7 @@ import ir.naiolix.networkcore.core.cores.utility.commands.ExpCommand;
 import ir.naiolix.networkcore.core.cores.utility.commands.EnchantCommand;
 import ir.naiolix.networkcore.core.cores.utility.commands.BurnCommand;
 import ir.naiolix.networkcore.core.cores.utility.commands.AfkCommand;
+import ir.naiolix.networkcore.core.cores.utility.commands.JoinNotifyCommand;
 import ir.naiolix.networkcore.core.cores.utility.commands.ClearInventoryCommand;
 import ir.naiolix.networkcore.core.cores.utility.commands.DayCommand;
 import ir.naiolix.networkcore.core.cores.utility.commands.EnderChestCommand;
@@ -63,6 +64,7 @@ import ir.naiolix.networkcore.core.cores.utility.service.BackService;
 import ir.naiolix.networkcore.core.cores.utility.service.NickService;
 import ir.naiolix.networkcore.core.cores.utility.service.AfkService;
 import ir.naiolix.networkcore.core.cores.utility.service.GodModeService;
+import ir.naiolix.networkcore.core.cores.utility.service.JoinNotifyService;
 import ir.naiolix.networkcore.core.cores.utility.service.UtilityTargetResolver;
 import ir.naiolix.networkcore.core.result.CoreLoadResult;
 import ir.naiolix.networkcore.core.result.CoreReloadResult;
@@ -80,6 +82,7 @@ public final class UtilityCore extends Core {
     private GodModeService godMode;
     private BackService back;
     private AfkService afk;
+    private JoinNotifyService joinNotify;
     private NickService nick;
     private InvSeeMenuService invSeeMenus;
     private VisibilityService visibility;
@@ -116,6 +119,7 @@ public final class UtilityCore extends Core {
         this.godMode = new GodModeService();
         this.back = new BackService();
         this.afk = new AfkService();
+        this.joinNotify = new JoinNotifyService();
         this.nick = new NickService();
         this.invSeeMenus = new InvSeeMenuService(context().plugin());
         this.invSeeMenus.register();
@@ -143,7 +147,11 @@ public final class UtilityCore extends Core {
             this.disguiseRanks
         );
         this.visibilityMenus.register();
-        this.visibilityListener = new VisibilityListener(this.visibility);
+        this.visibilityListener = new VisibilityListener(
+            this.visibility,
+            this.joinNotify,
+            this::settings
+        );
         context().plugin().getServer().getPluginManager().registerEvents(
             this.visibilityListener,
             context().plugin()
@@ -152,7 +160,8 @@ public final class UtilityCore extends Core {
             this::settings,
             this.godMode,
             this.back,
-            this.afk
+            this.afk,
+            this.joinNotify
         );
         context().plugin().getServer().getPluginManager().registerEvents(
             this.listener,
@@ -210,6 +219,10 @@ public final class UtilityCore extends Core {
 
         if (this.afk != null) {
             this.afk.clearAll();
+        }
+
+        if (this.joinNotify != null) {
+            this.joinNotify.clearAll();
         }
 
         if (this.nick != null) {
@@ -444,6 +457,12 @@ public final class UtilityCore extends Core {
             new ExpCommand(this::settings, this.messages, this.targets),
             settings().commands().exp()
         );
+        register(new JoinNotifyCommand(
+            this::settings,
+            this.messages,
+            this.targets,
+            this.joinNotify
+        ), settings().commands().joinNotify());
     }
 
     private void register(AbstractCommand command, UtilityCommandState state) {

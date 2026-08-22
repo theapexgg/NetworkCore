@@ -226,7 +226,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 new Document("$set", set).append("$setOnInsert", defaultInsert(progressionCurve)),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -241,7 +241,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 Document existing = collection().find(Filters.eq("_id", uniqueId.toString())).first();
                 return existing == null
                     ? emptyActivity(uniqueId, name, progressionCurve)
-                    : toActivity(existing, progressionCurve);
+                    : readActivity(existing, progressionCurve);
             }
             touchIdentity(uniqueId, name);
             collection().updateOne(
@@ -249,7 +249,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 Updates.inc("playtimeSeconds", seconds),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -266,7 +266,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 Updates.addToSet("claimedPlaytime", claimId),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -287,7 +287,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 ),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -310,7 +310,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 ),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -330,7 +330,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 ),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -347,7 +347,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 Updates.set("discordVerifyRewardClaimed", claimed),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -360,7 +360,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 return java.util.Optional.empty();
             }
             Document doc = collection().find(Filters.eq("discordId", discordId)).first();
-            return java.util.Optional.ofNullable(doc).map(value -> toActivity(value, progressionCurve));
+            return java.util.Optional.ofNullable(doc).map(value -> readActivity(value, progressionCurve));
         });
     }
 
@@ -377,7 +377,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 Updates.addToSet("ownedTags", tagId),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -402,7 +402,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                     new UpdateOptions().upsert(true)
                 );
             }
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -427,7 +427,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                     new UpdateOptions().upsert(true)
                 );
             }
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -445,7 +445,7 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 Updates.set("chatColor", color),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
     }
 
@@ -500,8 +500,39 @@ public final class PlayerGlobalsRepository extends MongoRepository {
                 new Document("$set", set).append("$setOnInsert", defaultInsert(progressionCurve)),
                 new UpdateOptions().upsert(true)
             );
-            return toActivity(require(uniqueId), progressionCurve);
+            return readActivity(require(uniqueId), progressionCurve);
         });
+    }
+
+    public static NetworkPlayerActivity readActivity(Document document) {
+        return readActivity(document, new ProfileProgressionCurve());
+    }
+
+    public static NetworkPlayerActivity readActivity(
+        Document document,
+        ProfileProgressionCurve progressionCurve
+    ) {
+        UUID uniqueId = UUID.fromString(document.getString("_id"));
+        String name = document.getString("name");
+        String server = document.getString("lastKnownServer");
+        Instant login = parseInstant(document.getString("lastLogin")).orElse(null);
+        Instant logout = parseInstant(document.getString("lastLogout")).orElse(null);
+        boolean online = Boolean.TRUE.equals(document.getBoolean("online"));
+        int profileXp = readInt(document, "profileXp", 0);
+        ProfileProgressionCurve curve = progressionCurve == null
+            ? new ProfileProgressionCurve()
+            : progressionCurve;
+        ProfileProgression progression = curve.resolve(profileXp);
+        return NetworkPlayerActivity.of(
+            uniqueId,
+            name == null || name.isBlank() ? uniqueId.toString() : name,
+            server == null ? "unknown" : server,
+            login,
+            logout,
+            online,
+            progression,
+            readGlobals(document)
+        );
     }
 
     public static NetworkPlayerGlobals readGlobals(Document document) {
@@ -603,27 +634,6 @@ public final class PlayerGlobalsRepository extends MongoRepository {
             false,
             progression,
             NetworkPlayerGlobals.empty()
-        );
-    }
-
-    private NetworkPlayerActivity toActivity(Document document, ProfileProgressionCurve progressionCurve) {
-        UUID uniqueId = UUID.fromString(document.getString("_id"));
-        String name = document.getString("name");
-        String server = document.getString("lastKnownServer");
-        Instant login = parseInstant(document.getString("lastLogin")).orElse(null);
-        Instant logout = parseInstant(document.getString("lastLogout")).orElse(null);
-        boolean online = Boolean.TRUE.equals(document.getBoolean("online"));
-        int profileXp = readInt(document, "profileXp", 0);
-        ProfileProgression progression = progressionCurve.resolve(profileXp);
-        return NetworkPlayerActivity.of(
-            uniqueId,
-            name == null ? uniqueId.toString() : name,
-            server == null ? "unknown" : server,
-            login,
-            logout,
-            online,
-            progression,
-            readGlobals(document)
         );
     }
 

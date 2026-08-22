@@ -31,26 +31,19 @@ public final class ChatLockCommand extends BaseChatCommand {
 
     @Override
     protected void executeChat(CommandSender sender, List<String> arguments) {
-        boolean locked;
-
         if (arguments.isEmpty()) {
-            locked = chatService().toggleLock();
-        } else {
-            Boolean parsed = parse(arguments.get(0));
-
-            if (parsed == null) {
-                failed(sender, arguments, Failed.INVALID_ARGUMENT);
-                return;
-            }
-
-            locked = parsed;
-            chatService().setLock(locked);
+            chatService().toggleLock(sender);
+            return;
         }
 
-        String message = locked
-            ? settings().messages().chatLockEnabled()
-            : settings().messages().chatLockDisabled();
-        messages().send(sender, message);
+        Boolean parsed = parse(arguments.get(0));
+
+        if (parsed == null) {
+            failed(sender, arguments, Failed.INVALID_ARGUMENT);
+            return;
+        }
+
+        chatService().setLock(parsed, sender);
     }
 
     @Override

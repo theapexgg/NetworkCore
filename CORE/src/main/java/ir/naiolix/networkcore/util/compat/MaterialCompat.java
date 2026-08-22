@@ -37,9 +37,11 @@ public final class MaterialCompat {
             data(color + "_STAINED_GLASS_PANE", "STAINED_GLASS_PANE", blockData[index]);
             data(color + "_STAINED_GLASS", "STAINED_GLASS", blockData[index]);
             data(color + "_WOOL", "WOOL", blockData[index]);
+            data(color + "_TERRACOTTA", "STAINED_CLAY", blockData[index]);
             data(color + "_DYE", "INK_SACK", dyeData[index]);
             alias(color + "_BED", "BED");
         }
+        alias("TERRACOTTA", "HARD_CLAY");
     }
 
     private MaterialCompat() {

@@ -20,6 +20,7 @@ import ir.naiolix.networkcore.core.cores.punishment.cache.ActivePunishmentCache;
 import ir.naiolix.networkcore.core.cores.punishment.model.ActivePunishment;
 import ir.naiolix.networkcore.core.cores.punishment.repository.PunishmentRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -71,9 +72,22 @@ public final class PunishmentServiceImpl implements PunishmentService {
         }
 
         return this.repository.active(request.targetKey(), request.type())
-            .thenCompose(existing -> existing.isPresent()
-                ? completed(PunishmentResult.ALREADY_ACTIVE)
-                : createNew(request));
+            .thenCompose(existing -> {
+                if (existing.isEmpty()) {
+                    return createNew(request);
+                }
+
+                return this.repository.revoke(
+                    request.targetKey(),
+                    request.type(),
+                    request.issuerId(),
+                    request.issuerName(),
+                    "Overwritten by new " + request.type().name()
+                ).thenCompose(ignored -> {
+                    this.cache.remove(request.targetKey(), request.type());
+                    return createNew(request);
+                });
+            });
     }
 
     @Override
@@ -110,6 +124,75 @@ public final class PunishmentServiceImpl implements PunishmentService {
     @Override
     public CompletionStage<List<PunishmentRecord>> history(UUID targetId, int limit) {
         return this.repository.history(targetId, limit);
+    }
+
+    @Override
+    public CompletionStage<List<PunishmentRecord>> staffHistory(UUID issuerId, int limit) {
+        return this.repository.staffHistory(issuerId, Set.of(), limit, 0);
+    }
+
+    @Override
+    public CompletionStage<List<PunishmentRecord>> listActive(PunishmentType type, int limit) {
+        return this.repository.listActive(type, limit);
+    }
+
+    @Override
+    public CompletionStage<PunishmentResult> updateExpiry(
+        UUID targetId,
+        PunishmentType type,
+        Instant expiresAt,
+        UUID issuerId,
+        String issuerName,
+        String reason
+    ) {
+        String targetKey = "player:" + targetId;
+        Instant now = Instant.now();
+        if (expiresAt != null && !expiresAt.isAfter(now)) {
+            return revoke(
+                type,
+                PunishmentTargetType.PLAYER,
+                targetKey,
+                issuerId,
+                issuerName,
+                reason == null ? "Expired" : reason
+            );
+        }
+
+        return this.repository.updateExpiry(targetKey, type, expiresAt)
+            .thenCompose(updated -> {
+                if (updated.isEmpty()) {
+                    return completed(PunishmentResult.NOT_ACTIVE);
+                }
+
+                PunishmentRecord record = updated.get();
+                this.cache.put(ActivePunishment.from(record, targetKey));
+                return publishUpdated(record, targetKey);
+            });
+    }
+
+    @Override
+    public CompletionStage<PunishmentResult> reduceDuration(
+        UUID targetId,
+        PunishmentType type,
+        long reduceMs,
+        UUID issuerId,
+        String issuerName,
+        String reason
+    ) {
+        return this.repository.active("player:" + targetId, type)
+            .thenCompose(existing -> {
+                if (existing.isEmpty()) {
+                    return completed(PunishmentResult.NOT_ACTIVE);
+                }
+
+                PunishmentRecord record = existing.get();
+                if (record.expiresAt() == null) {
+                    return completed(PunishmentResult.CREATED);
+                }
+
+                Instant reduced = record.expiresAt().minusMillis(Math.max(0L, reduceMs));
+                return updateExpiry(targetId, type, reduced, issuerId, issuerName, reason);
+            });
     }
 
     public Optional<ActivePunishment> activePlayer(UUID targetId, PunishmentType type) {
@@ -196,6 +279,20 @@ public final class PunishmentServiceImpl implements PunishmentService {
         ).thenApply(this::toResult);
     }
 
+    private CompletionStage<PunishmentResult> publishUpdated(
+        PunishmentRecord record,
+        String targetKey
+    ) {
+        PunishmentUpdatePayload payload = payload(record, targetKey, "updated");
+
+        return this.networkService.publish(
+            NetworkChannel.PUNISHMENT,
+            NetworkMessageType.EVENT,
+            "*",
+            PayloadCodec.encode(payload)
+        ).thenApply(this::toResult);
+    }
+
     private CompletionStage<PunishmentResult> publishRevoked(
         PunishmentType type,
         PunishmentTargetType targetType,
@@ -261,12 +358,15 @@ public final class PunishmentServiceImpl implements PunishmentService {
             java.time.Instant.parse(payload.createdAt()),
             instant(payload.expiresAt())
         );
-        if (!payload.active() || alreadyCached(active)) {
+        if (!payload.active()) {
             return;
         }
 
+        boolean known = alreadyCached(active);
         this.cache.put(active);
-        this.enforcement.enforceCreated(active);
+        if (!"updated".equalsIgnoreCase(payload.action()) && !known) {
+            this.enforcement.enforceCreated(active);
+        }
     }
 
     private boolean alreadyCached(ActivePunishment active) {

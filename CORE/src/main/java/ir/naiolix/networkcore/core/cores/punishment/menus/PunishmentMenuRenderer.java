@@ -4,19 +4,25 @@ import ir.naiolix.networkcore.api.punishment.PunishmentRecord;
 import ir.naiolix.networkcore.api.punishment.PunishmentType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class PunishmentMenuRenderer {
 
     private final PunishmentReasonRegistry reasonRegistry;
+    private final PunishmentLadderRegistry ladderRegistry;
     private final PunishmentMenuItems items;
 
     public PunishmentMenuRenderer(
         PunishmentReasonRegistry reasonRegistry,
+        PunishmentLadderRegistry ladderRegistry,
         PunishmentMenuItems items
     ) {
         this.reasonRegistry = reasonRegistry;
+        this.ladderRegistry = ladderRegistry;
         this.items = items;
     }
 
@@ -24,17 +30,18 @@ public final class PunishmentMenuRenderer {
         Inventory inventory = player.getOpenInventory().getTopInventory();
         clearInventory(inventory);
         this.items.renderFrame(inventory);
-        inventory.setItem(
-            PunishmentMenuLayout.INFO_SLOT,
-            this.items.headerItem(session.target().name(), punishContext(session))
-        );
 
-        if (session.selectedPunishType() == null) {
-            renderPunishTypeSelection(inventory);
+        if (session.punishStage() == PunishmentPunishStage.CONFIRM) {
+            renderConfirm(inventory, session);
             return;
         }
 
-        renderPunishReasons(inventory, session);
+        if (session.punishStage() == PunishmentPunishStage.LADDER) {
+            renderLadders(inventory, session);
+            return;
+        }
+
+        renderHub(inventory, session);
     }
 
     public void renderHistory(
@@ -72,37 +79,122 @@ public final class PunishmentMenuRenderer {
             .toList();
     }
 
-    private void renderPunishTypeSelection(Inventory inventory) {
-        inventory.setItem(
-            PunishmentMenuLayout.BAN_SELECT_SLOT,
-            this.items.selectTypeItem(PunishmentType.BAN)
-        );
-        inventory.setItem(
-            PunishmentMenuLayout.MUTE_SELECT_SLOT,
-            this.items.selectTypeItem(PunishmentType.MUTE)
-        );
+    public List<PunishmentLadder> ladders(PunishmentType type) {
+        return this.ladderRegistry.ladders(type);
     }
 
-    private void renderPunishReasons(Inventory inventory, PunishmentMenuSession session) {
-        List<PunishmentReason> reasons = filteredReasons(session.selectedPunishType());
-        int[] slots = PunishmentMenuLayout.PUNISH_CONTENT_SLOTS;
+    private void renderHub(Inventory inventory, PunishmentMenuSession session) {
+        inventory.setItem(
+            PunishmentMenuLayout.INFO_SLOT,
+            this.items.headerItem(session.target().name(), "Select an action below.")
+        );
+        inventory.setItem(PunishmentMenuLayout.BAN_SELECT_SLOT, this.items.hubBanItem());
+        inventory.setItem(PunishmentMenuLayout.MUTE_SELECT_SLOT, this.items.hubMuteItem());
+        inventory.setItem(PunishmentMenuLayout.BLACKLIST_SELECT_SLOT, this.items.hubBlacklistItem());
+        inventory.setItem(PunishmentMenuLayout.KICK_SELECT_SLOT, this.items.hubKickItem());
+        inventory.setItem(PunishmentMenuLayout.WARN_SELECT_SLOT, this.items.hubWarnItem());
+        inventory.setItem(PunishmentMenuLayout.HISTORY_SELECT_SLOT, this.items.hubHistoryItem());
+
+        ItemStack unban = this.items.revokeItem(PunishmentType.BAN, session.activeBan());
+        ItemStack unmute = this.items.revokeItem(PunishmentType.MUTE, session.activeMute());
+        ItemStack unblacklist = this.items.revokeItem(
+            PunishmentType.BLACKLIST,
+            session.activeBlacklist()
+        );
+
+        if (unban != null) {
+            inventory.setItem(PunishmentMenuLayout.UNBAN_SLOT, unban);
+        }
+
+        if (unmute != null) {
+            inventory.setItem(PunishmentMenuLayout.UNMUTE_SLOT, unmute);
+        }
+
+        if (unblacklist != null) {
+            inventory.setItem(PunishmentMenuLayout.UNBLACKLIST_SLOT, unblacklist);
+        }
+
+        inventory.setItem(PunishmentMenuLayout.CLOSE_SLOT, this.items.hubCloseItem());
+    }
+
+    private void renderLadders(Inventory inventory, PunishmentMenuSession session) {
+        PunishmentType type = session.selectedPunishType();
+        inventory.setItem(
+            PunishmentMenuLayout.INFO_SLOT,
+            this.items.headerItem(
+                session.target().name(),
+                type == null ? "Choose a category." : type.name() + " categories."
+            )
+        );
+
+        if (type == null) {
+            return;
+        }
+
+        List<PunishmentLadder> ladders = this.ladderRegistry.ladders(type);
+        int[] slots = PunishmentMenuLayout.LADDER_CONTENT_SLOTS;
+        Map<Integer, String> categories = new LinkedHashMap<>();
         int start = session.page() * slots.length;
 
         for (int i = 0; i < slots.length; i++) {
             int index = start + i;
 
-            if (index >= reasons.size()) {
+            if (index >= ladders.size()) {
                 break;
             }
 
-            inventory.setItem(slots[i], this.items.reasonItem(reasons.get(index)));
+            PunishmentLadder ladder = ladders.get(index);
+            PunishmentLadderChoice choice = this.ladderRegistry.next(
+                type,
+                ladder.category(),
+                session.ladderHistory()
+            );
+            inventory.setItem(slots[i], this.items.ladderItem(ladder, choice));
+            categories.put(slots[i], ladder.category());
         }
 
-        if (reasons.isEmpty()) {
-            inventory.setItem(13, this.items.emptyReasonsItem(session.selectedPunishType()));
+        session.slotCategories(categories);
+        inventory.setItem(PunishmentMenuLayout.LADDER_BACK_SLOT, this.items.backItem());
+
+        if (session.page() > 0) {
+            inventory.setItem(
+                PunishmentMenuLayout.PUNISH_PREVIOUS_SLOT,
+                this.items.previousItem(session.page())
+            );
         }
 
-        renderNavigation(inventory, session.page(), reasons.size(), true, true);
+        if (start + slots.length < ladders.size()) {
+            inventory.setItem(
+                PunishmentMenuLayout.PUNISH_NEXT_SLOT,
+                this.items.nextItem(session.page(), session.page() + 1)
+            );
+        }
+    }
+
+    private void renderConfirm(Inventory inventory, PunishmentMenuSession session) {
+        PunishmentConfirmAction action = session.confirmAction();
+        inventory.setItem(
+            PunishmentMenuLayout.CONFIRM_INFO_SLOT,
+            this.items.confirmInfoItem(action, session.target().name())
+        );
+
+        if (action != null && action.revoke()) {
+            inventory.setItem(
+                PunishmentMenuLayout.CONFIRM_REVOKE_SLOT,
+                this.items.confirmRevokeItem()
+            );
+            inventory.setItem(
+                PunishmentMenuLayout.CONFIRM_FALSE_REVOKE_SLOT,
+                this.items.confirmFalseRevokeItem()
+            );
+        } else {
+            inventory.setItem(
+                PunishmentMenuLayout.CONFIRM_APPLY_SLOT,
+                this.items.confirmApplyItem()
+            );
+        }
+
+        inventory.setItem(PunishmentMenuLayout.CONFIRM_CANCEL_SLOT, this.items.confirmCancelItem());
     }
 
     private void renderHistoryCategories(Inventory inventory) {
@@ -160,7 +252,7 @@ public final class PunishmentMenuRenderer {
             ? PunishmentMenuLayout.PUNISH_NEXT_SLOT
             : PunishmentMenuLayout.NEXT_SLOT;
         int pageSize = punishMenu
-            ? PunishmentMenuLayout.PUNISH_CONTENT_SLOTS.length
+            ? PunishmentMenuLayout.LADDER_CONTENT_SLOTS.length
             : PunishmentMenuLayout.HISTORY_CONTENT_SLOTS.length;
 
         if (page > 0) {
@@ -180,14 +272,6 @@ public final class PunishmentMenuRenderer {
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             inventory.setItem(slot, null);
         }
-    }
-
-    private String punishContext(PunishmentMenuSession session) {
-        if (session.selectedPunishType() == null) {
-            return "Choose Type";
-        }
-
-        return session.selectedPunishType().name() + " Reasons";
     }
 
     private String historyContext(PunishmentMenuSession session) {

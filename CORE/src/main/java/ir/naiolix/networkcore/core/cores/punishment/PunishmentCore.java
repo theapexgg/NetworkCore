@@ -87,8 +87,8 @@ public final class PunishmentCore extends Core {
             this.service
         );
         this.menus.register();
-        registerListener();
         registerCommands();
+        registerListener();
 
         return CoreLoadResult.success(name());
     }
@@ -155,7 +155,8 @@ public final class PunishmentCore extends Core {
                 this::settings,
                 this.messages,
                 this.service,
-                resolver
+                resolver,
+                this.menus
             ),
             current.commands().banAliases(),
             current.commands().banPermission()
@@ -188,7 +189,8 @@ public final class PunishmentCore extends Core {
                 this::settings,
                 this.messages,
                 this.service,
-                resolver
+                resolver,
+                this.menus
             ),
             current.commands().muteAliases(),
             current.commands().mutePermission()

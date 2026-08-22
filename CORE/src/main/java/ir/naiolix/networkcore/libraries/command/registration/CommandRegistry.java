@@ -46,6 +46,10 @@ public final class CommandRegistry {
         List<String> aliases = configuredAliases.isEmpty()
             ? command.metadata().aliases()
             : List.copyOf(configuredAliases);
+        CommandMapCompat.takeUnprefixed(commandMap, command.metadata().name());
+        for (String alias : aliases) {
+            CommandMapCompat.takeUnprefixed(commandMap, alias);
+        }
         DynamicBukkitCommand dynamic = new DynamicBukkitCommand(
             this.plugin,
             command,

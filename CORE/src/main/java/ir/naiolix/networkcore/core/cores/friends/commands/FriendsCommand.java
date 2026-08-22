@@ -7,7 +7,6 @@ import ir.naiolix.networkcore.core.cores.friends.model.FriendOperationResult;
 import ir.naiolix.networkcore.core.cores.friends.model.FriendRecord;
 import ir.naiolix.networkcore.core.cores.friends.service.FriendNotificationService;
 import ir.naiolix.networkcore.core.cores.friends.service.FriendService;
-import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.utility.UtilityCore;
 import ir.naiolix.networkcore.core.cores.utility.visibility.CommandSenderView;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
@@ -118,7 +117,7 @@ public final class FriendsCommand extends AbstractCommand {
             case INVALID_ARGUMENT -> sendHelp(sender);
             case EXCEPTION -> this.messages.send(
                 sender,
-                "<red>NetworkCore could not update friends."
+                "<red>Could not update friends."
             );
         }
     }
@@ -224,10 +223,10 @@ public final class FriendsCommand extends AbstractCommand {
                     return;
                 }
 
-                this.messages.send(player, onlineOnly
-                    ? "<yellow>Online friends <dark_gray>› <gray>{friends}"
-                    : "<yellow>Friends <dark_gray>› <gray>{friends}",
-                    Map.of("friends", String.join("<dark_gray>, <gray>", names))
+                this.messages.send(
+                    player,
+                    "<white>{friends}",
+                    Map.of("friends", String.join("<dark_gray>, </dark_gray>", names))
                 );
             })
         );
@@ -247,15 +246,15 @@ public final class FriendsCommand extends AbstractCommand {
                 }
 
                 List<String> names = pending.stream()
-                    .map(record -> VisibilityNames.visibleName(
+                    .map(record -> this.messages.userText(VisibilityNames.visibleName(
                         record.otherId(player.getUniqueId()),
                         record.otherName(player.getUniqueId())
-                    ))
+                    )))
                     .toList();
                 this.messages.send(
                     player,
-                    "<yellow>Requests <dark_gray>› <gray>{players}",
-                    Map.of("players", String.join("<dark_gray>, <gray>", names))
+                    "<gray>Pending requests:</gray> <white>{players}",
+                    Map.of("players", String.join("<dark_gray>, </dark_gray><white>", names))
                 );
             })
         );
@@ -279,12 +278,13 @@ public final class FriendsCommand extends AbstractCommand {
 
     private String formatFriend(Player viewer, FriendRecord friend, Set<UUID> online) {
         UUID friendId = friend.otherId(viewer.getUniqueId());
-        String status = online.contains(friendId) ? "<green>online" : "<red>offline";
-        return "<yellow>" + VisibilityNames.visibleName(
+        String status = online.contains(friendId)
+            ? "<green>online</green>"
+            : "<red>offline</red>";
+        return "<white>" + this.messages.userText(VisibilityNames.visibleName(
             friendId,
             friend.otherName(viewer.getUniqueId())
-        ) + " <dark_gray>[" + status
-            + "<dark_gray>]";
+        )) + "</white> <dark_gray>[</dark_gray>" + status + "<dark_gray>]</dark_gray>";
     }
 
     private void runResult(
@@ -299,43 +299,60 @@ public final class FriendsCommand extends AbstractCommand {
                 return;
             }
 
-            this.messages.send(player, message(result), Map.of("player", targetName));
+            this.messages.send(
+                player,
+                message(result),
+                Map.of("player", this.messages.userText(targetName))
+            );
         });
     }
 
     private String message(FriendOperationResult result) {
         return switch (result) {
-            case SENT -> "<gray>Friend request sent to <yellow>{player}</yellow><gray>.";
-            case ACCEPTED -> "<gray>You are now friends with <yellow>{player}</yellow><gray>.";
-            case DENIED -> "<gray>Denied friend request from <yellow>{player}</yellow><gray>.";
-            case REMOVED -> "<gray>Removed <yellow>{player}</yellow><gray> from friends.";
-            case ALREADY_FRIENDS -> "<yellow>{player}</yellow><gray> is already your friend.";
+            case SENT -> "<gray>Friend request sent to <white>{player}</white><gray>.";
+            case ACCEPTED -> "<gray>You are now friends with <white>{player}</white><gray>.";
+            case DENIED -> "<gray>Denied friend request from <white>{player}</white><gray>.";
+            case REMOVED -> "<gray>Removed <white>{player}</white><gray> from friends.";
+            case ALREADY_FRIENDS -> "<white>{player}</white><gray> is already your friend.";
             case ALREADY_REQUESTED -> "<gray>You already sent "
-                + "<yellow>{player}</yellow><gray> a request.";
+                + "<white>{player}</white><gray> a request.";
             case NO_REQUEST -> "<red>No pending request from that player.";
             case NOT_FRIENDS -> "<red>That player is not in your friends list.";
             case SELF -> "<red>You cannot add yourself.";
-            case FAILED -> "<red>NetworkCore could not update friends.";
+            case FAILED -> "<red>Could not update friends.";
         };
     }
 
     private void sendHelp(CommandSender sender) {
-        this.messages.send(
-            sender,
-            "<gold>Friends</gold> <gray>›</gray> <dark_gray>Network friends</dark_gray>"
+        this.messages.sendBlank(sender);
+        this.messages.send(sender, "<gray>Help Menu");
+        this.messages.sendBlank(sender);
+        this.messages.sendHelpLine(
+            sender, "add", "/friends add <player>", "/friends add ", "Send a friend request.", false
         );
-        this.messages.send(sender, helpLine("/friends add <player>", "send request"));
-        this.messages.send(sender, helpLine("/friends accept <player>", "accept request"));
-        this.messages.send(sender, helpLine("/friends deny <player>", "deny request"));
-        this.messages.send(sender, helpLine("/friends remove <player>", "remove friend"));
-        this.messages.send(sender, helpLine("/friends list", "all friends"));
-        this.messages.send(sender, helpLine("/friends online", "online friends"));
-        this.messages.send(sender, helpLine("/friends requests", "pending requests"));
-    }
-
-    private String helpLine(String command, String description) {
-        return "<gray>•</gray> <yellow>" + command + "</yellow> "
-            + "<dark_gray>—</dark_gray> <gray>" + description;
+        this.messages.sendHelpLine(
+            sender, "accept", "/friends accept <player>", "/friends accept ",
+            "Accept a pending request.", false
+        );
+        this.messages.sendHelpLine(
+            sender, "deny", "/friends deny <player>", "/friends deny ",
+            "Deny a pending request.", false
+        );
+        this.messages.sendHelpLine(
+            sender, "remove", "/friends remove <player>", "/friends remove ",
+            "Remove a friend.", false
+        );
+        this.messages.sendHelpLine(
+            sender, "list", "/friends list", "/friends list", "Show all friends.", true
+        );
+        this.messages.sendHelpLine(
+            sender, "online", "/friends online", "/friends online", "Show online friends.", true
+        );
+        this.messages.sendHelpLine(
+            sender, "requests", "/friends requests", "/friends requests",
+            "Show pending requests.", true
+        );
+        this.messages.sendBlank(sender);
     }
 
     private void sendUsage(CommandSender sender, String subcommand) {
@@ -352,7 +369,7 @@ public final class FriendsCommand extends AbstractCommand {
         };
         this.messages.send(
             sender,
-            "<gray>Usage <dark_gray>›</dark_gray> <yellow>" + usage + "</yellow>"
+            "<gray>Usage:</gray> <white>" + usage + "</white>"
         );
     }
 

@@ -5,6 +5,7 @@ import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentComman
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentGuiSettings;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentMessages;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentPolicySettings;
+import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentLadderSettings;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentReasonSettings;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentSettings;
 import ir.naiolix.networkcore.core.cores.punishment.utils.DurationParser;
@@ -16,7 +17,7 @@ import java.util.List;
 public final class PunishmentSettingsResolver {
 
     public PunishmentSettings resolve() {
-        return new PunishmentSettings(commands(), policy(), messages(), reasons(), gui());
+        return new PunishmentSettings(commands(), policy(), messages(), reasons(), ladders(), gui());
     }
 
     private PunishmentCommandSettings commands() {
@@ -114,6 +115,15 @@ public final class PunishmentSettingsResolver {
 
     private PunishmentReasonSettings reasons() {
         return new PunishmentReasonSettings(list(PunishmentFile.REASONS.ENTRIES));
+    }
+
+    private PunishmentLadderSettings ladders() {
+        return new PunishmentLadderSettings(
+            list(PunishmentFile.LADDERS.BAN),
+            list(PunishmentFile.LADDERS.MUTE),
+            list(PunishmentFile.LADDERS.BAN_TEMPLATES),
+            list(PunishmentFile.LADDERS.MUTE_TEMPLATES)
+        );
     }
 
     private PunishmentGuiSettings gui() {

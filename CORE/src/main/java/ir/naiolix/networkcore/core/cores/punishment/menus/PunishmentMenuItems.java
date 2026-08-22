@@ -8,6 +8,7 @@ import ir.naiolix.networkcore.util.builder.ItemBuilder;
 import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.SkullMeta;
 
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -44,13 +45,150 @@ public final class PunishmentMenuItems {
     }
 
     public ItemStack headerItem(String target, String context) {
-        return ItemBuilder.of(Material.NETHER_STAR)
-            .name("<gold><bold>NetworkCore</bold></gold>")
-            .lore("<dark_gray>━━━━━━━━━━━━━━━━━━━━</dark_gray>")
-            .lore("<gray>Target <dark_gray>•</dark_gray> <white>" + safe(target) + "</white>")
-            .lore("<gray>View <dark_gray>•</dark_gray> <" + ACCENT + ">"
-                + safe(context) + "</" + ACCENT + ">")
-            .lore("<dark_gray>━━━━━━━━━━━━━━━━━━━━</dark_gray>")
+        ItemStack item = ItemBuilder.of("PLAYER_HEAD")
+            .name("<gold><bold>" + safe(target) + "</bold></gold>")
+            .lore("<gray>" + safe(context) + "</gray>")
+            .build();
+        if (item.getItemMeta() instanceof SkullMeta meta) {
+            meta.setOwner(target);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    public ItemStack hubBanItem() {
+        return ItemBuilder.of("RED_TERRACOTTA")
+            .name("<red><bold>Ban</bold></red>")
+            .lore("<gray>Send to labour camp.</gray>")
+            .lore("<yellow>Click to choose a category.</yellow>")
+            .build();
+    }
+
+    public ItemStack hubMuteItem() {
+        return ItemBuilder.of("YELLOW_TERRACOTTA")
+            .name("<yellow><bold>Mute</bold></yellow>")
+            .lore("<gray>Mute in chat.</gray>")
+            .lore("<yellow>Click to choose a category.</yellow>")
+            .build();
+    }
+
+    public ItemStack hubBlacklistItem() {
+        return ItemBuilder.of("BLACK_TERRACOTTA")
+            .name("<dark_red><bold>Blacklist</bold></dark_red>")
+            .lore("<gray>Deny login entirely.</gray>")
+            .lore("<yellow>Click to confirm.</yellow>")
+            .build();
+    }
+
+    public ItemStack hubKickItem() {
+        return ItemBuilder.of("ORANGE_TERRACOTTA")
+            .name("<gold><bold>Kick</bold></gold>")
+            .lore("<gray>Kick if online.</gray>")
+            .lore("<yellow>Click to confirm.</yellow>")
+            .build();
+    }
+
+    public ItemStack hubWarnItem() {
+        return ItemBuilder.of("LIME_TERRACOTTA")
+            .name("<green><bold>Warn</bold></green>")
+            .lore("<gray>Issue a warning.</gray>")
+            .lore("<yellow>Click to confirm.</yellow>")
+            .build();
+    }
+
+    public ItemStack hubHistoryItem() {
+        return ItemBuilder.of("BOOK")
+            .name("<aqua><bold>History</bold></aqua>")
+            .lore("<gray>View punishment history.</gray>")
+            .lore("<yellow>Click to open.</yellow>")
+            .build();
+    }
+
+    public ItemStack hubCloseItem() {
+        return ItemBuilder.of("BARRIER")
+            .name("<red><bold>Close</bold></red>")
+            .lore("<gray>Close this menu.</gray>")
+            .build();
+    }
+
+    public ItemStack revokeItem(PunishmentType type, boolean active) {
+        if (!active) {
+            return null;
+        }
+
+        return switch (type) {
+            case BAN -> ItemBuilder.of("LIME_TERRACOTTA")
+                .name("<red><bold>Unban</bold></red>")
+                .lore("<gray>Remove the active ban.</gray>")
+                .lore("<yellow>Click to revoke.</yellow>")
+                .build();
+            case MUTE -> ItemBuilder.of("YELLOW_TERRACOTTA")
+                .name("<yellow><bold>Unmute</bold></yellow>")
+                .lore("<gray>Remove the active mute.</gray>")
+                .lore("<yellow>Click to revoke.</yellow>")
+                .build();
+            case BLACKLIST -> ItemBuilder.of("RED_TERRACOTTA")
+                .name("<dark_red><bold>Unblacklist</bold></dark_red>")
+                .lore("<gray>Remove the active blacklist.</gray>")
+                .lore("<yellow>Click to revoke.</yellow>")
+                .build();
+            default -> null;
+        };
+    }
+
+    public ItemStack ladderItem(PunishmentLadder ladder, PunishmentLadderChoice choice) {
+        boolean ban = ladder.type() == PunishmentType.BAN;
+        ItemBuilder builder = ItemBuilder.of(ban ? "RED_TERRACOTTA" : "YELLOW_TERRACOTTA")
+            .name((ban ? "<red><bold>" : "<yellow><bold>") + safe(ladder.category())
+                + "</bold>" + (ban ? "</red>" : "</yellow>"));
+        builder.lore("<dark_gray>----------------</dark_gray>");
+
+        if (!ladder.template()) {
+            builder.lore("<gray>Tier: <yellow>" + choice.tier() + "</yellow><gray> / "
+                + choice.maxTier() + "</gray>");
+        }
+
+        return builder
+            .lore("<gray>If issued now: <gold>" + safe(choice.duration()) + "</gold></gray>")
+            .lore("")
+            .lore("<yellow>Click to punish.</yellow>")
+            .build();
+    }
+
+    public ItemStack confirmInfoItem(PunishmentConfirmAction action, String target) {
+        return ItemBuilder.of("PAPER")
+            .name("<white>" + action.label() + " <gray>" + safe(target) + "</gray></white>")
+            .lore("<gray>Click confirm to proceed.</gray>")
+            .build();
+    }
+
+    public ItemStack confirmApplyItem() {
+        return ItemBuilder.of("LIME_TERRACOTTA")
+            .name("<green><bold>Confirm</bold></green>")
+            .lore("<gray>Apply this punishment.</gray>")
+            .build();
+    }
+
+    public ItemStack confirmRevokeItem() {
+        return ItemBuilder.of("LIME_TERRACOTTA")
+            .name("<green><bold>Confirm Revoke</bold></green>")
+            .lore("<gray>Remove active punishment.</gray>")
+            .lore("<gray>Counts toward ladder escalation.</gray>")
+            .build();
+    }
+
+    public ItemStack confirmFalseRevokeItem() {
+        return ItemBuilder.of("YELLOW_TERRACOTTA")
+            .name("<yellow><bold>False Revoke</bold></yellow>")
+            .lore("<gray>Remove active punishment.</gray>")
+            .lore("<gray>Does <yellow>not</yellow> count toward ladder.</gray>")
+            .build();
+    }
+
+    public ItemStack confirmCancelItem() {
+        return ItemBuilder.of("BARRIER")
+            .name("<red><bold>Cancel</bold></red>")
+            .lore("<gray>Return to punish menu.</gray>")
             .build();
     }
 

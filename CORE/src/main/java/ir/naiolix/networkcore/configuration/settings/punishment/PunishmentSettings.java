@@ -7,6 +7,7 @@ public record PunishmentSettings(
     PunishmentPolicySettings policy,
     PunishmentMessages messages,
     PunishmentReasonSettings reasons,
+    PunishmentLadderSettings ladders,
     PunishmentGuiSettings gui
 ) {
 
@@ -15,6 +16,7 @@ public record PunishmentSettings(
         Objects.requireNonNull(policy, "policy");
         Objects.requireNonNull(messages, "messages");
         Objects.requireNonNull(reasons, "reasons");
+        Objects.requireNonNull(ladders, "ladders");
         Objects.requireNonNull(gui, "gui");
     }
 }

@@ -1,5 +1,6 @@
 package ir.naiolix.networkcore.api.punishment;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,4 +24,26 @@ public interface PunishmentService {
     CompletionStage<Optional<PunishmentRecord>> active(UUID targetId, PunishmentType type);
 
     CompletionStage<List<PunishmentRecord>> history(UUID targetId, int limit);
+
+    CompletionStage<List<PunishmentRecord>> staffHistory(UUID issuerId, int limit);
+
+    CompletionStage<List<PunishmentRecord>> listActive(PunishmentType type, int limit);
+
+    CompletionStage<PunishmentResult> updateExpiry(
+        UUID targetId,
+        PunishmentType type,
+        Instant expiresAt,
+        UUID issuerId,
+        String issuerName,
+        String reason
+    );
+
+    CompletionStage<PunishmentResult> reduceDuration(
+        UUID targetId,
+        PunishmentType type,
+        long reduceMs,
+        UUID issuerId,
+        String issuerName,
+        String reason
+    );
 }

@@ -5,6 +5,7 @@ public record NetworkBroadcastPayload(
     String message,
     String senderName,
     String sourceServerId,
-    long timestamp
+    long timestamp,
+    boolean raw
 ) {
 }

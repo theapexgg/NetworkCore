@@ -2,7 +2,9 @@ package ir.naiolix.networkcore.core.cores.punishment.menus;
 
 import ir.naiolix.networkcore.NetworkCorePlugin;
 import ir.naiolix.networkcore.api.punishment.PunishmentCreateRequest;
+import ir.naiolix.networkcore.api.punishment.PunishmentRecord;
 import ir.naiolix.networkcore.api.punishment.PunishmentResult;
+import ir.naiolix.networkcore.api.punishment.PunishmentTargetType;
 import ir.naiolix.networkcore.api.punishment.PunishmentType;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentSettings;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
@@ -13,6 +15,8 @@ import ir.naiolix.networkcore.core.cores.punishment.service.PunishmentServiceImp
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -22,45 +26,112 @@ public final class PunishmentMenuActionService {
     private final Supplier<PunishmentSettings> settings;
     private final PunishmentMessageService messages;
     private final PunishmentServiceImpl punishmentService;
-    private final PunishmentReasonRegistry reasonRegistry;
+    private final PunishmentLadderRegistry ladderRegistry;
 
     public PunishmentMenuActionService(
         NetworkCorePlugin plugin,
         Supplier<PunishmentSettings> settings,
         PunishmentMessageService messages,
         PunishmentServiceImpl punishmentService,
-        PunishmentReasonRegistry reasonRegistry
+        PunishmentLadderRegistry ladderRegistry
     ) {
         this.plugin = plugin;
         this.settings = settings;
         this.messages = messages;
         this.punishmentService = punishmentService;
-        this.reasonRegistry = reasonRegistry;
+        this.ladderRegistry = ladderRegistry;
     }
 
-    public void createFromReason(
+    public void createFromLadder(
         Player player,
         CommandTarget target,
-        PunishmentReason reason
+        PunishmentType type,
+        String category,
+        List<PunishmentRecord> history
+    ) {
+        PunishmentLadderChoice choice = this.ladderRegistry.next(type, category, history);
+        String reason = choice.template()
+            ? category
+            : category + " (Tier " + choice.tier() + ")";
+        create(
+            player,
+            target,
+            type,
+            reason,
+            choice.expiresAt().orElse(null)
+        );
+    }
+
+    public void createInstant(
+        Player player,
+        CommandTarget target,
+        PunishmentType type,
+        String reason
+    ) {
+        create(player, target, type, reason, null);
+    }
+
+    public void revoke(
+        Player player,
+        CommandTarget target,
+        PunishmentType type,
+        boolean countsTowardLadder,
+        Runnable after
+    ) {
+        String reason = countsTowardLadder ? "Revoked by staff" : "False revoke";
+        this.punishmentService.revoke(
+            type,
+            target.type(),
+            target.key(),
+            player.getUniqueId(),
+            player.getName(),
+            reason
+        ).whenComplete((result, throwable) -> Bukkit.getScheduler().runTask(this.plugin, () -> {
+            if (throwable != null || result == null || result != PunishmentResult.REVOKED) {
+                this.messages.send(player, settings().messages().error());
+                if (after != null) {
+                    after.run();
+                }
+                return;
+            }
+
+            this.messages.send(player, settings().messages().punishmentRevoked(), Map.of(
+                "type",
+                type.name().toLowerCase(),
+                "target",
+                target.name()
+            ));
+            if (after != null) {
+                after.run();
+            }
+        }));
+    }
+
+    private void create(
+        Player player,
+        CommandTarget target,
+        PunishmentType type,
+        String reason,
+        Instant expiresAt
     ) {
         PunishmentCreateRequest request = new PunishmentCreateRequest(
-            reason.type(),
-            target.type(),
+            type,
+            target.type() == null ? PunishmentTargetType.PLAYER : target.type(),
             target.uniqueId(),
             target.name(),
             target.key(),
             player.getUniqueId(),
             player.getName(),
-            reason.reason(),
+            reason,
             null,
             NetworkCore.getInstance().service().localServer().nodeId(),
-            this.reasonRegistry.expiresAt(reason).orElse(null)
+            expiresAt
         );
         this.punishmentService.create(request).whenComplete((result, throwable) ->
             Bukkit.getScheduler().runTask(this.plugin, () -> finishCreate(
                 player,
                 target,
-                reason.type(),
+                type,
                 request,
                 result,
                 throwable

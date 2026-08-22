@@ -73,6 +73,10 @@ public record ChatPolicySettings(
         return false;
     }
 
+    /**
+     * Whether NetworkCore formats public chat on this node.
+     * Deferred realms (Teams) keep Apex formatting; lock / slow / filter still apply.
+     */
     public boolean ownsPublicChat(String serverId) {
         return enabled && !deferredOn(serverId);
     }

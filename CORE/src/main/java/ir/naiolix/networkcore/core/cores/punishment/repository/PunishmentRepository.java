@@ -170,6 +170,37 @@ public final class PunishmentRepository extends MongoRepository {
             .into(new ArrayList<>()));
     }
 
+    public CompletableFuture<List<PunishmentRecord>> listActive(PunishmentType type, int limit) {
+        return supplyAsync(() -> {
+            Bson filter = type == null
+                ? activeFilter()
+                : Filters.and(activeFilter(), Filters.eq("type", type.name()));
+            return collection()
+                .find(filter)
+                .sort(Sorts.descending("createdAt"))
+                .limit(Math.max(1, limit))
+                .map(this::toRecord)
+                .into(new ArrayList<>());
+        });
+    }
+
+    public CompletableFuture<Optional<PunishmentRecord>> updateExpiry(
+        String targetKey,
+        PunishmentType type,
+        Instant expiresAt
+    ) {
+        return supplyAsync(() -> {
+            collection().updateMany(
+                activeFilter(targetKey, type),
+                Updates.set("expiresAt", expiresAt == null ? null : expiresAt.toString())
+            );
+            return Optional.ofNullable(collection()
+                .find(activeFilter(targetKey, type))
+                .sort(Sorts.descending("createdAt"))
+                .first()).map(this::toRecord);
+        });
+    }
+
     private Bson historyFilter(
         String field,
         String value,

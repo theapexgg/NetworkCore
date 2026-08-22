@@ -4,9 +4,11 @@ import ir.naiolix.networkcore.core.base.Core;
 import ir.naiolix.networkcore.core.context.CoreContext;
 import ir.naiolix.networkcore.core.cores.friends.commands.FriendsCommand;
 import ir.naiolix.networkcore.core.cores.friends.message.FriendMessageService;
+import ir.naiolix.networkcore.core.cores.friends.placeholder.FriendsPlaceholderExpansion;
 import ir.naiolix.networkcore.core.cores.friends.repository.FriendRepository;
 import ir.naiolix.networkcore.core.cores.friends.service.FriendNotificationService;
 import ir.naiolix.networkcore.core.cores.friends.service.FriendService;
+import ir.naiolix.networkcore.core.cores.friends.service.FriendsServiceImpl;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
 import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.result.CoreLoadResult;
@@ -19,7 +21,9 @@ public final class FriendsCore extends Core {
 
     private FriendRepository repository;
     private FriendService service;
+    private FriendsServiceImpl api;
     private FriendNotificationService notifications;
+    private FriendsPlaceholderExpansion placeholders;
 
     public FriendsCore(CoreContext context) {
         super("friends", context);
@@ -30,7 +34,14 @@ public final class FriendsCore extends Core {
         this.repository = new FriendRepository(context().database(), context().executor());
         this.repository.ensureIndexes();
         this.service = new FriendService(this.repository, PlayerCore.getInstance().players());
-        FriendMessageService messages = new FriendMessageService(context().configuration());
+        this.api = new FriendsServiceImpl(
+            this.repository,
+            PlayerCore.getInstance().players(),
+            NetworkCore.getInstance().service()
+        );
+        this.api.start();
+        this.placeholders = FriendsPlaceholderExpansion.register(this.api);
+        FriendMessageService messages = new FriendMessageService();
         this.notifications = new FriendNotificationService(
             context().plugin(),
             NetworkCore.getInstance().service(),
@@ -56,9 +67,17 @@ public final class FriendsCore extends Core {
 
     @Override
     public CoreShutdownResult shutdown() {
+        if (this.placeholders != null) {
+            this.placeholders.unregisterQuietly();
+            this.placeholders = null;
+        }
         if (this.notifications != null) {
             this.notifications.stop();
             this.notifications = null;
+        }
+        if (this.api != null) {
+            this.api.stop();
+            this.api = null;
         }
 
         this.service = null;

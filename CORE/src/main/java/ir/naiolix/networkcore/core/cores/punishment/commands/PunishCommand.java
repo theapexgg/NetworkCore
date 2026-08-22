@@ -76,7 +76,7 @@ public final class PunishCommand extends BasePunishmentCommand {
                     this.menus.openPunish(player, target.get());
                     messageService().send(player, settings().messages().guiOpened(), Map.of(
                         "menu",
-                        "punishment reasons",
+                        "punish",
                         "player",
                         target.get().name()
                     ));

@@ -11,7 +11,7 @@ public final class NetworkFile extends StaticConfig {
         public static java.util.List<String> SEND_ALIASES = java.util.List.of();
         public static java.util.List<String> SENDALL_ALIASES = java.util.List.of();
         public static java.util.List<String> ALERT_ALIASES = java.util.List.of("nalert");
-        public static java.util.List<String> BROADCAST_ALIASES = java.util.List.of("nbroadcast");
+        public static java.util.List<String> BROADCAST_ALIASES = java.util.List.of("bc", "nbroadcast");
 
         public static String SEND_PERMISSION = "networkcore.network.send";
         public static String SENDALL_PERMISSION = "networkcore.network.sendall";

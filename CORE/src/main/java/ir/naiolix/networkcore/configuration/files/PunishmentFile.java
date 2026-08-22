@@ -72,17 +72,33 @@ public final class PunishmentFile extends StaticConfig {
         );
     }
 
+    public static class LADDERS {
+        public static List<String> BAN = List.of(
+            "Cheating|1d,3d,7d,14d,perm",
+            "Exploiting|3d,7d,14d,perm",
+            "Refusing SS|7d,14d,perm",
+            "Botting|perm",
+            "Chargeback|perm",
+            "Advertising|perm",
+            "Staff Disrespect|6h,1d"
+        );
+        public static List<String> MUTE = List.of(
+            "Toxicity|30m,6h,12h,3d",
+            "Spamming|15m,1h,6h"
+        );
+        public static List<String> BAN_TEMPLATES = List.of("Manual|7d");
+        public static List<String> MUTE_TEMPLATES = List.of("Manual|1h");
+    }
+
     public static class GUI {
-        public static String PUNISH_TITLE = "<gold>"
-            + "<bold>NetworkCore</bold></gold> "
-            + "<gray>|</gray> <dark_gray>Punish {player}</dark_gray>";
+        public static String PUNISH_TITLE = "<dark_gray>Punish: <white>{player}</white>";
         public static String HISTORY_TITLE = "<gold>"
             + "<bold>NetworkCore</bold></gold> "
             + "<gray>|</gray> <dark_gray>History {player}</dark_gray>";
         public static String STAFF_HISTORY_TITLE = "<gold>"
             + "<bold>NetworkCore</bold></gold> "
             + "<gray>|</gray> <dark_gray>Staff History</dark_gray>";
-        public static String BORDER_MATERIAL = "GRAY_STAINED_GLASS_PANE";
+        public static String BORDER_MATERIAL = "BLACK_STAINED_GLASS_PANE";
         public static String PREVIOUS_MATERIAL = "ARROW";
         public static String NEXT_MATERIAL = "ARROW";
         public static String BACK_MATERIAL = "OAK_DOOR";
@@ -136,12 +152,13 @@ public final class PunishmentFile extends StaticConfig {
             + "<white>{reason}</white> <dark_gray>({date})";
         public static String HISTORY_EMPTY = "<gray>No punishment history was found for "
             + "<yellow>{player}</yellow><gray>.";
-        public static String HELP_BAN = "<gray>Use <yellow>/ban <player> [time] [reason]</yellow>.";
+        public static String HELP_BAN = "<gray>Use <yellow>/ban <player></yellow> for the ladder, "
+            + "or <yellow>/ban <player> <time> [reason]</yellow>.";
         public static String HELP_TEMPBAN = "<gray>Use <yellow>/tempban <player> "
             + "<time> [reason]</yellow>.";
         public static String HELP_UNBAN = "<gray>Use <yellow>/unban <player> [reason]</yellow>.";
-        public static String HELP_MUTE = "<gray>Use <yellow>/mute <player> "
-            + "[time] [reason]</yellow>.";
+        public static String HELP_MUTE = "<gray>Use <yellow>/mute <player></yellow> for the ladder, "
+            + "or <yellow>/mute <player> <time> [reason]</yellow>.";
         public static String HELP_TEMPMUTE = "<gray>Use <yellow>/tempmute <player> "
             + "<time> [reason]</yellow>.";
         public static String HELP_UNMUTE = "<gray>Use <yellow>/unmute <player> [reason]</yellow>.";

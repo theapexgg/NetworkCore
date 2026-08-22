@@ -14,6 +14,8 @@ import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.configuration.settings.chat.ChatSettings;
 import ir.naiolix.networkcore.core.cores.chat.message.ChatMessageService;
+import ir.naiolix.networkcore.core.cores.chat.message.LegacyColorMapper;
+import ir.naiolix.networkcore.core.cores.chat.model.ChatGateResult;
 import ir.naiolix.networkcore.core.cores.chat.model.ChatSendResult;
 import ir.naiolix.networkcore.core.cores.messaging.mute.MuteQueryService;
 import ir.naiolix.networkcore.core.cores.player.PlayerCore;
@@ -89,21 +91,49 @@ public final class ChatService {
     }
 
     public boolean ownsPublicChat() {
+        if (apexCorePresent()) {
+            return false;
+        }
         return this.settings.get().policy().ownsPublicChat(localServerId());
+    }
+
+    public boolean moderationEnabled() {
+        return this.settings.get().policy().enabled();
     }
 
     public CompletionStage<ChatSendResult> chat(Player player, String rawMessage) {
         ChatSettings current = this.settings.get();
 
-        if (!current.policy().ownsPublicChat(localServerId())) {
+        if (!ownsPublicChat()) {
             return CompletableFuture.completedFuture(ChatSendResult.FAILED);
         }
 
+        ChatGateResult gate = gatePublicChat(player, rawMessage);
+
+        if (!gate.allowed()) {
+            return CompletableFuture.completedFuture(gate.result());
+        }
+
+        String filteredMessage = gate.message();
+
+        return this.muteQuery.muted(player.getUniqueId())
+            .thenCompose(muted -> muted
+                ? muted(player, current)
+                : loadActivity(player).thenCompose(activity ->
+                    publish(player, filteredMessage, current, activity.orElse(null))));
+    }
+
+    /**
+     * Lock / slow / rate-limit / anti-swear. Used on every realm, including Teams
+     * where ApexCore owns public-chat formatting.
+     */
+    public ChatGateResult gatePublicChat(Player player, String rawMessage) {
+        ChatSettings current = this.settings.get();
         String message = clean(rawMessage, current.policy().maxMessageLength());
 
         if (message.isBlank()) {
             notify(player, current.messages().emptyMessage());
-            return CompletableFuture.completedFuture(ChatSendResult.EMPTY);
+            return ChatGateResult.deny(ChatSendResult.EMPTY);
         }
 
         boolean locked = this.state.locked();
@@ -111,7 +141,7 @@ public final class ChatService {
 
         if (locked && !bypassLock) {
             notify(player, current.messages().chatLocked());
-            return CompletableFuture.completedFuture(ChatSendResult.LOCKED);
+            return ChatGateResult.deny(ChatSendResult.LOCKED);
         }
 
         Duration remaining = slowRemaining(player, current);
@@ -121,28 +151,26 @@ public final class ChatService {
                 "seconds",
                 Long.toString(Math.max(1L, remaining.toSeconds()))
             ));
-            return CompletableFuture.completedFuture(ChatSendResult.SLOW_MODE);
+            return ChatGateResult.deny(ChatSendResult.SLOW_MODE);
         }
 
         if (!rateLimit(player, current)) {
             notify(player, current.messages().rateLimited());
-            return CompletableFuture.completedFuture(ChatSendResult.RATE_LIMITED);
+            return ChatGateResult.deny(ChatSendResult.RATE_LIMITED);
         }
 
         AntiSwearResult filtered = filterSwear(player, message, current);
 
         if (filtered.blocked()) {
             notify(player, current.messages().swearBlocked());
-            return CompletableFuture.completedFuture(ChatSendResult.FAILED);
+            return ChatGateResult.deny(ChatSendResult.FAILED);
         }
 
-        String filteredMessage = filtered.message();
+        return ChatGateResult.allow(filtered.message());
+    }
 
-        return this.muteQuery.muted(player.getUniqueId())
-            .thenCompose(muted -> muted
-                ? muted(player, current)
-                : loadActivity(player).thenCompose(activity ->
-                    publish(player, filteredMessage, current, activity.orElse(null))));
+    public void rememberChat(Player player) {
+        this.state.markChat(player.getUniqueId());
     }
 
     public void clearChat(CommandSender sender) {
@@ -160,18 +188,34 @@ public final class ChatService {
         ));
     }
 
-    public boolean toggleLock() {
+    public boolean toggleLock(CommandSender actor) {
         boolean next = !this.state.locked();
-        this.state.locked(next);
+        setLock(next, actor);
         return next;
     }
 
-    public void setLock(boolean locked) {
+    public void setLock(boolean locked, CommandSender actor) {
         this.state.locked(locked);
+        ChatSettings current = this.settings.get();
+        String template = locked
+            ? current.messages().chatLockEnabled()
+            : current.messages().chatLockDisabled();
+        announce(actor, template, Map.of(), current.policy().broadcastChatLock());
     }
 
-    public void setSlowMode(Duration delay) {
+    public void setSlowMode(Duration delay, CommandSender actor) {
         this.state.slowMode(delay);
+        ChatSettings current = this.settings.get();
+
+        if (this.state.slowMode().isZero()) {
+            announce(actor, current.messages().slowChatDisabled(), Map.of(), true);
+            return;
+        }
+
+        announce(actor, current.messages().slowChatSet(), Map.of(
+            "seconds",
+            Long.toString(Math.max(0L, this.state.slowMode().toSeconds()))
+        ), true);
     }
 
     public boolean toggleSpy(Player player) {
@@ -269,7 +313,7 @@ public final class ChatService {
     }
 
     private void handleNetworkChat(NetworkMessage message) {
-        if (!this.settings.get().policy().acceptsNetworkChat(localServerId())) {
+        if (apexCorePresent() || !this.settings.get().policy().acceptsNetworkChat(localServerId())) {
             return;
         }
 
@@ -376,6 +420,11 @@ public final class ChatService {
         return this.network.localServer().nodeId();
     }
 
+    /** ApexCore formats [item] / [inv] itself — NetworkCore must not MiniMessage the body. */
+    private boolean apexCorePresent() {
+        return Bukkit.getPluginManager().isPluginEnabled("ApexCore");
+    }
+
     private Sound resolveMentionSound() {
         Sound sound = SoundCompat.find(this.settings.get().policy().mentionSoundName());
         return sound == null ? SoundCompat.mentionFallback() : sound;
@@ -405,32 +454,9 @@ public final class ChatService {
         String configured = activity == null || activity.globals() == null
             ? "&f"
             : activity.globals().chatColor();
-        return plainWhiteIfNeeded(configured);
+        return LegacyColorMapper.colorOnly(configured);
     }
 
-    /**
-     * White + format codes (&f&l, &l&f, etc.) should render as plain white, not bold.
-     */
-    private String plainWhiteIfNeeded(String chatColor) {
-        if (chatColor == null || chatColor.isBlank()) {
-            return "&f";
-        }
-
-        String normalized = chatColor.replace(ChatColor.COLOR_CHAR, '&').trim();
-        String significant = normalized.toLowerCase(Locale.ROOT)
-            .replace("&l", "")
-            .replace("&o", "")
-            .replace("&n", "")
-            .replace("&m", "")
-            .replace("&k", "")
-            .replace("&r", "");
-
-        if (significant.isBlank() || significant.equals("&f")) {
-            return "&f";
-        }
-
-        return normalized;
-    }
     private boolean canUseMessageColors(Player player) {
         return player.isOp()
             || canBypass(player, "networkcore.chat.color")
@@ -491,6 +517,23 @@ public final class ChatService {
 
     private void notify(Player player, String template, Map<String, String> replacements) {
         schedule(() -> this.messages.send(player, template, replacements));
+    }
+
+    private void announce(
+        CommandSender actor,
+        String template,
+        Map<String, String> replacements,
+        boolean broadcast
+    ) {
+        if (broadcast) {
+            broadcastLocal(template, replacements);
+            if (!(actor instanceof Player)) {
+                this.messages.send(actor, template, replacements);
+            }
+            return;
+        }
+
+        this.messages.send(actor, template, replacements);
     }
 
     private void broadcastLocal(String template, Map<String, String> replacements) {

@@ -12,7 +12,6 @@ import org.bukkit.command.CommandSender;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Supplier;
 
 @CommandSpec(
@@ -41,8 +40,7 @@ public final class SlowChatCommand extends BaseChatCommand {
         String input = arguments.get(0);
 
         if (input.equalsIgnoreCase("off") || input.equalsIgnoreCase("reset")) {
-            chatService().setSlowMode(Duration.ZERO);
-            messages().send(sender, settings().messages().slowChatDisabled());
+            chatService().setSlowMode(Duration.ZERO, sender);
             return;
         }
 
@@ -53,11 +51,7 @@ public final class SlowChatCommand extends BaseChatCommand {
             return;
         }
 
-        chatService().setSlowMode(Duration.ofSeconds(seconds));
-        messages().send(sender, settings().messages().slowChatSet(), Map.of(
-            "seconds",
-            Integer.toString(seconds)
-        ));
+        chatService().setSlowMode(Duration.ofSeconds(seconds), sender);
     }
 
     @Override

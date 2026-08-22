@@ -44,6 +44,10 @@ public final class ChatCore extends Core {
         return current;
     }
 
+    public ChatService service() {
+        return this.chatService;
+    }
+
     @Override
     public CoreLoadResult load() {
         this.messages = new ChatMessageService(context().configuration());

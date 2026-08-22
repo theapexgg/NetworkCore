@@ -14,7 +14,9 @@ import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -22,6 +24,11 @@ public final class NetworkBroadcastService {
 
     private static final String FORMAT = "<gold><bold>NetworkCore</bold>"
         + "</gold> <gray>›</gray> <gray>{message}</gray>";
+    private static final LegacyComponentSerializer AMPERSAND = LegacyComponentSerializer.builder()
+        .character('&')
+        .hexColors()
+        .useUnusualXRepeatedCharacterHexFormat()
+        .build();
 
     private final NetworkCorePlugin plugin;
     private final NetworkService network;
@@ -46,13 +53,28 @@ public final class NetworkBroadcastService {
     }
 
     public void publish(CommandSender sender, String message) {
+        dispatch(sender, message, false);
+    }
+
+    public void publishRaw(CommandSender sender, String message) {
+        dispatch(sender, message, true);
+    }
+
+    private void dispatch(CommandSender sender, String message, boolean raw) {
         NetworkBroadcastPayload payload = new NetworkBroadcastPayload(
             PayloadKind.NETWORK_BROADCAST,
-            message,
+            message == null ? "" : message,
             sender.getName(),
             this.network.localServer().nodeId(),
-            System.currentTimeMillis()
+            System.currentTimeMillis(),
+            raw
         );
+
+        if (!this.network.transportReady()) {
+            deliver(payload);
+            return;
+        }
+
         this.network.publish(
             NetworkChannel.BROADCAST,
             NetworkMessageType.EVENT,
@@ -77,14 +99,24 @@ public final class NetworkBroadcastService {
     }
 
     private void deliver(NetworkBroadcastPayload payload) {
-        Component component = this.miniMessage.deserialize(
-            FORMAT.replace("{message}", escape(payload.message()))
-        );
+        Component component = payload.raw()
+            ? AMPERSAND.deserialize(legacy(payload.message()))
+            : this.miniMessage.deserialize(
+                FORMAT.replace("{message}", escape(payload.message()))
+            );
         LegacyText.send(Bukkit.getConsoleSender(), component);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             LegacyText.send(player, component);
         }
+    }
+
+    private String legacy(String input) {
+        if (input == null || input.isEmpty()) {
+            return "";
+        }
+
+        return input.replace(ChatColor.COLOR_CHAR, '&');
     }
 
     private String escape(String input) {

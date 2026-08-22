@@ -1,5 +1,6 @@
 package ir.naiolix.networkcore.api.punishment;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,5 +40,39 @@ public enum UnavailablePunishmentService implements PunishmentService {
     @Override
     public CompletionStage<List<PunishmentRecord>> history(UUID targetId, int limit) {
         return CompletableFuture.completedFuture(List.of());
+    }
+
+    @Override
+    public CompletionStage<List<PunishmentRecord>> staffHistory(UUID issuerId, int limit) {
+        return CompletableFuture.completedFuture(List.of());
+    }
+
+    @Override
+    public CompletionStage<List<PunishmentRecord>> listActive(PunishmentType type, int limit) {
+        return CompletableFuture.completedFuture(List.of());
+    }
+
+    @Override
+    public CompletionStage<PunishmentResult> updateExpiry(
+        UUID targetId,
+        PunishmentType type,
+        Instant expiresAt,
+        UUID issuerId,
+        String issuerName,
+        String reason
+    ) {
+        return CompletableFuture.completedFuture(PunishmentResult.FAILED);
+    }
+
+    @Override
+    public CompletionStage<PunishmentResult> reduceDuration(
+        UUID targetId,
+        PunishmentType type,
+        long reduceMs,
+        UUID issuerId,
+        String issuerName,
+        String reason
+    ) {
+        return CompletableFuture.completedFuture(PunishmentResult.FAILED);
     }
 }

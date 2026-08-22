@@ -4,10 +4,11 @@ import ir.naiolix.networkcore.api.friends.FriendCounts;
 import ir.naiolix.networkcore.api.friends.FriendsService;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
+import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,7 +42,7 @@ public final class FriendsPlaceholderExpansion extends PlaceholderExpansion {
 
     @Override
     public @NotNull String getIdentifier() {
-        return "networkcore";
+        return "friends";
     }
 
     @Override
@@ -60,16 +61,16 @@ public final class FriendsPlaceholderExpansion extends PlaceholderExpansion {
     }
 
     @Override
-    public @Nullable String onPlaceholderRequest(Player player, @NotNull String params) {
+    public @Nullable String onRequest(OfflinePlayer player, @NotNull String params) {
         if (player == null) {
             return "";
         }
 
         FriendCounts counts = cached(player.getUniqueId());
-        return switch (params.toLowerCase(java.util.Locale.ROOT)) {
-            case "friends_total", "friends_count" -> String.valueOf(counts.total());
-            case "friends_online" -> String.valueOf(counts.online());
-            case "friends_pending" -> String.valueOf(counts.pending());
+        return switch (params.toLowerCase(Locale.ROOT).trim()) {
+            case "online", "friends_online" -> String.valueOf(counts.online());
+            case "total", "count", "friends_total", "friends_count" -> String.valueOf(counts.total());
+            case "pending", "friends_pending" -> String.valueOf(counts.pending());
             default -> null;
         };
     }

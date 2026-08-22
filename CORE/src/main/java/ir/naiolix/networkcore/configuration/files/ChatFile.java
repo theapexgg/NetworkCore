@@ -31,6 +31,8 @@ public final class ChatFile extends StaticConfig {
         public static boolean ENABLED = true;
         public static boolean GLOBAL_CHAT = false;
         public static boolean RECEIVE_NETWORK_CHAT = true;
+        // Teams keeps Apex public-chat formatting; lock/slow/filter still run.
+        // ApexCore presence also forces defer (node id does not have to start with "teams").
         public static List<String> DEFER_ON_SERVER_PREFIXES = List.of("teams");
         public static boolean USE_LUCKPERMS_PREFIX = true;
         public static boolean USE_LUCKPERMS_SUFFIX = true;
@@ -55,7 +57,7 @@ public final class ChatFile extends StaticConfig {
     public static class FORMAT {
         // Apex layout: optional tag, [level], LuckPerms rank, rank-colored name. No [server].
         public static String PUBLIC_CHAT = "{tag}<dark_gray>[</dark_gray>{level}<dark_gray>]</dark_gray> "
-            + "{prefix}{player}{suffix}<dark_gray> » </dark_gray>{message}";
+            + "{clantag}{prefix}{player}{suffix}<dark_gray> » </dark_gray>{message}";
         public static String SPY_CHAT = "<dark_gray>[<gold>Spy</gold><dark_gray>] "
             + "<yellow>{player}</yellow> <dark_gray>({server}) » </dark_gray>"
             + "<white>{message}</white>";

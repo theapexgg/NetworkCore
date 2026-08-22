@@ -17,23 +17,33 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+
 public final class PunishmentMenuService implements Listener {
+
+    private static final int LADDER_HISTORY_LIMIT = 500;
+
     private final NetworkCorePlugin plugin;
     private final Supplier<PunishmentSettings> settings;
     private final PunishmentMessageService messages;
     private final PunishmentServiceImpl punishmentService;
     private final MiniMessage miniMessage;
     private final Map<UUID, PunishmentMenuSession> sessions;
+    private final Map<UUID, Long> clickCooldown;
+    private final Set<UUID> ignoreClose;
     private final PunishmentReasonRegistry reasonRegistry;
+    private final PunishmentLadderRegistry ladderRegistry;
     private final PunishmentMenuItems items;
     private final PunishmentMenuRenderer renderer;
     private final PunishmentMenuActionService actions;
+
     public PunishmentMenuService(
         NetworkCorePlugin plugin,
         Supplier<PunishmentSettings> settings,
@@ -46,20 +56,29 @@ public final class PunishmentMenuService implements Listener {
         this.punishmentService = punishmentService;
         this.miniMessage = MiniMessage.miniMessage();
         this.sessions = new ConcurrentHashMap<>();
+        this.clickCooldown = new ConcurrentHashMap<>();
+        this.ignoreClose = ConcurrentHashMap.newKeySet();
         this.reasonRegistry = new PunishmentReasonRegistry(settings);
+        this.ladderRegistry = new PunishmentLadderRegistry(settings);
         this.items = new PunishmentMenuItems(settings, messages);
-        this.renderer = new PunishmentMenuRenderer(this.reasonRegistry, this.items);
+        this.renderer = new PunishmentMenuRenderer(
+            this.reasonRegistry,
+            this.ladderRegistry,
+            this.items
+        );
         this.actions = new PunishmentMenuActionService(
             plugin,
             settings,
             messages,
             punishmentService,
-            this.reasonRegistry
+            this.ladderRegistry
         );
     }
+
     public void register() {
         Bukkit.getPluginManager().registerEvents(this, this.plugin);
     }
+
     public void openPunish(Player viewer, CommandTarget target) {
         PunishmentMenuSession session = openSession(
             viewer,
@@ -68,8 +87,18 @@ public final class PunishmentMenuService implements Listener {
             settings().gui().punishTitle(),
             PunishmentMenuLayout.PUNISH_SIZE
         );
-        this.renderer.renderPunish(viewer, session);
+        session.punishStage(PunishmentPunishStage.HUB);
+        loadHubState(viewer, session);
     }
+
+    public void openBan(Player viewer, CommandTarget target) {
+        openLadder(viewer, target, PunishmentType.BAN);
+    }
+
+    public void openMute(Player viewer, CommandTarget target) {
+        openLadder(viewer, target, PunishmentType.MUTE);
+    }
+
     public void openHistory(Player viewer, CommandTarget target) {
         PunishmentMenuSession session = openSession(
             viewer,
@@ -80,6 +109,7 @@ public final class PunishmentMenuService implements Listener {
         );
         renderHistory(viewer, session);
     }
+
     public void openStaffHistory(Player viewer, CommandTarget target) {
         PunishmentMenuSession session = openSession(
             viewer,
@@ -90,12 +120,15 @@ public final class PunishmentMenuService implements Listener {
         );
         renderHistory(viewer, session);
     }
+
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof PunishmentMenuHolder holder)) {
             return;
         }
+
         event.setCancelled(true);
+
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
@@ -106,14 +139,37 @@ public final class PunishmentMenuService implements Listener {
             return;
         }
 
+        if (coolingDown(player)) {
+            return;
+        }
+
         handleClick(player, session, event.getRawSlot());
     }
 
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
-        if (event.getInventory().getHolder() instanceof PunishmentMenuHolder holder) {
-            this.sessions.remove(holder.viewerId());
+        if (!(event.getInventory().getHolder() instanceof PunishmentMenuHolder holder)) {
+            return;
         }
+
+        if (this.ignoreClose.remove(holder.viewerId())) {
+            return;
+        }
+
+        this.sessions.remove(holder.viewerId());
+    }
+
+    private void openLadder(Player viewer, CommandTarget target, PunishmentType type) {
+        PunishmentMenuSession session = openSession(
+            viewer,
+            target,
+            PunishmentMenuType.PUNISH,
+            ladderTitle(type, target),
+            PunishmentMenuLayout.PUNISH_SIZE
+        );
+        session.selectedPunishType(type);
+        session.punishStage(PunishmentPunishStage.LADDER);
+        loadLadderHistory(viewer, session);
     }
 
     private PunishmentMenuSession openSession(
@@ -124,13 +180,23 @@ public final class PunishmentMenuService implements Listener {
         int size
     ) {
         PunishmentMenuSession session = new PunishmentMenuSession(target, type);
-        PunishmentMenuHolder holder = new PunishmentMenuHolder(viewer.getUniqueId(), type);
-        Inventory inventory = Bukkit.createInventory(holder, size, LegacyText.inventoryTitle(title(title, target)));
+        showInventory(viewer, session, title, size);
+        return session;
+    }
+
+    private void showInventory(Player viewer, PunishmentMenuSession session, String title, int size) {
+        this.ignoreClose.add(viewer.getUniqueId());
+        PunishmentMenuHolder holder = new PunishmentMenuHolder(viewer.getUniqueId(), session.type());
+        Inventory inventory = Bukkit.createInventory(
+            holder,
+            size,
+            LegacyText.inventoryTitle(title(title, session.target()))
+        );
         holder.inventory(inventory);
         this.sessions.put(viewer.getUniqueId(), session);
         this.items.renderFrame(inventory);
         viewer.openInventory(inventory);
-        return session;
+        this.ignoreClose.remove(viewer.getUniqueId());
     }
 
     private void handleClick(Player player, PunishmentMenuSession session, int slot) {
@@ -143,71 +209,231 @@ public final class PunishmentMenuService implements Listener {
     }
 
     private void handlePunishClick(Player player, PunishmentMenuSession session, int slot) {
+        if (session.punishStage() == PunishmentPunishStage.CONFIRM) {
+            handleConfirmClick(player, session, slot);
+            return;
+        }
+
+        if (session.punishStage() == PunishmentPunishStage.LADDER) {
+            handleLadderClick(player, session, slot);
+            return;
+        }
+
+        handleHubClick(player, session, slot);
+    }
+
+    private void handleHubClick(Player player, PunishmentMenuSession session, int slot) {
+        if (slot == PunishmentMenuLayout.CLOSE_SLOT) {
+            player.closeInventory();
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.BAN_SELECT_SLOT) {
+            if (!player.hasPermission(settings().commands().banPermission())) {
+                deny(player);
+                return;
+            }
+
+            session.selectedPunishType(PunishmentType.BAN);
+            session.punishStage(PunishmentPunishStage.LADDER);
+            reopen(player, session, ladderTitle(PunishmentType.BAN, session.target()),
+                PunishmentMenuLayout.PUNISH_SIZE);
+            loadLadderHistory(player, session);
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.MUTE_SELECT_SLOT) {
+            if (!player.hasPermission(settings().commands().mutePermission())) {
+                deny(player);
+                return;
+            }
+
+            session.selectedPunishType(PunishmentType.MUTE);
+            session.punishStage(PunishmentPunishStage.LADDER);
+            reopen(player, session, ladderTitle(PunishmentType.MUTE, session.target()),
+                PunishmentMenuLayout.PUNISH_SIZE);
+            loadLadderHistory(player, session);
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.BLACKLIST_SELECT_SLOT) {
+            if (!player.hasPermission(settings().commands().blacklistPermission())) {
+                deny(player);
+                return;
+            }
+
+            openConfirm(player, session, PunishmentConfirmAction.BLACKLIST);
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.KICK_SELECT_SLOT) {
+            if (!player.hasPermission(settings().commands().kickPermission())) {
+                deny(player);
+                return;
+            }
+
+            openConfirm(player, session, PunishmentConfirmAction.KICK);
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.WARN_SELECT_SLOT) {
+            if (!player.hasPermission(settings().commands().warnPermission())) {
+                deny(player);
+                return;
+            }
+
+            openConfirm(player, session, PunishmentConfirmAction.WARN);
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.HISTORY_SELECT_SLOT) {
+            if (!player.hasPermission(settings().commands().historyPermission())) {
+                deny(player);
+                return;
+            }
+
+            player.closeInventory();
+            openHistory(player, session.target());
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.UNBAN_SLOT && session.activeBan()) {
+            if (!player.hasPermission(settings().commands().unbanPermission())) {
+                deny(player);
+                return;
+            }
+
+            openConfirm(player, session, PunishmentConfirmAction.UNBAN);
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.UNMUTE_SLOT && session.activeMute()) {
+            if (!player.hasPermission(settings().commands().unmutePermission())) {
+                deny(player);
+                return;
+            }
+
+            openConfirm(player, session, PunishmentConfirmAction.UNMUTE);
+            return;
+        }
+
+        if (slot == PunishmentMenuLayout.UNBLACKLIST_SLOT && session.activeBlacklist()) {
+            if (!player.hasPermission(settings().commands().unblacklistPermission())) {
+                deny(player);
+                return;
+            }
+
+            openConfirm(player, session, PunishmentConfirmAction.UNBLACKLIST);
+        }
+    }
+
+    private void handleLadderClick(Player player, PunishmentMenuSession session, int slot) {
+        if (slot == PunishmentMenuLayout.LADDER_BACK_SLOT) {
+            session.selectedPunishType(null);
+            session.punishStage(PunishmentPunishStage.HUB);
+            reopen(player, session, settings().gui().punishTitle(), PunishmentMenuLayout.PUNISH_SIZE);
+            loadHubState(player, session);
+            return;
+        }
+
         if (slot == PunishmentMenuLayout.PUNISH_PREVIOUS_SLOT) {
             session.previousPage();
             this.renderer.renderPunish(player, session);
             return;
         }
 
-        if (slot == PunishmentMenuLayout.PUNISH_BACK_SLOT) {
-            session.selectedPunishType(null);
-            this.renderer.renderPunish(player, session);
-            return;
-        }
-
-        if (session.selectedPunishType() == null) {
-            handlePunishTypeClick(player, session, slot);
-            return;
-        }
-
         if (slot == PunishmentMenuLayout.PUNISH_NEXT_SLOT) {
-            List<PunishmentReason> reasons = this.renderer.filteredReasons(
-                session.selectedPunishType()
-            );
-            session.nextPage(reasons.size(), PunishmentMenuLayout.PUNISH_CONTENT_SLOTS.length);
+            List<PunishmentLadder> ladders = this.renderer.ladders(session.selectedPunishType());
+            session.nextPage(ladders.size(), PunishmentMenuLayout.LADDER_CONTENT_SLOTS.length);
             this.renderer.renderPunish(player, session);
             return;
         }
 
-        handleReasonClick(player, session, slot);
+        String category = session.slotToCategory().get(slot);
+
+        if (category == null || session.selectedPunishType() == null) {
+            return;
+        }
+
+        this.actions.createFromLadder(
+            player,
+            session.target(),
+            session.selectedPunishType(),
+            category,
+            session.ladderHistory()
+        );
     }
 
-    private void handlePunishTypeClick(
+    private void handleConfirmClick(Player player, PunishmentMenuSession session, int slot) {
+        if (slot == PunishmentMenuLayout.CONFIRM_CANCEL_SLOT) {
+            session.confirmAction(null);
+            session.punishStage(PunishmentPunishStage.HUB);
+            reopen(player, session, settings().gui().punishTitle(), PunishmentMenuLayout.PUNISH_SIZE);
+            loadHubState(player, session);
+            return;
+        }
+
+        PunishmentConfirmAction action = session.confirmAction();
+
+        if (action == null) {
+            return;
+        }
+
+        boolean falseRevoke = slot == PunishmentMenuLayout.CONFIRM_FALSE_REVOKE_SLOT;
+        boolean confirm = slot == PunishmentMenuLayout.CONFIRM_APPLY_SLOT
+            || slot == PunishmentMenuLayout.CONFIRM_REVOKE_SLOT
+            || (falseRevoke && action.revoke());
+
+        if (!confirm) {
+            return;
+        }
+
+        if (action.revoke()) {
+            this.actions.revoke(player, session.target(), action.type(), !falseRevoke, () -> {
+                session.punishStage(PunishmentPunishStage.HUB);
+                reopen(player, session, settings().gui().punishTitle(), PunishmentMenuLayout.PUNISH_SIZE);
+                loadHubState(player, session);
+            });
+            return;
+        }
+
+        if (action == PunishmentConfirmAction.KICK || action == PunishmentConfirmAction.WARN) {
+            Player online = session.target().uniqueId() == null
+                ? null
+                : Bukkit.getPlayer(session.target().uniqueId());
+
+            if (online == null || !online.isOnline()) {
+                this.messages.send(player, settings().messages().playerNotFound());
+                session.punishStage(PunishmentPunishStage.HUB);
+                reopen(player, session, settings().gui().punishTitle(), PunishmentMenuLayout.PUNISH_SIZE);
+                loadHubState(player, session);
+                return;
+            }
+        }
+
+        String reason = switch (action) {
+            case BLACKLIST -> "Blacklisted by staff";
+            case KICK -> "Kicked by staff";
+            case WARN -> "Warned by staff";
+            default -> action.label();
+        };
+        this.actions.createInstant(player, session.target(), action.type(), reason);
+    }
+
+    private void openConfirm(
         Player player,
         PunishmentMenuSession session,
-        int slot
+        PunishmentConfirmAction action
     ) {
-        if (slot == PunishmentMenuLayout.BAN_SELECT_SLOT) {
-            session.selectedPunishType(PunishmentType.BAN);
-            this.renderer.renderPunish(player, session);
-            return;
-        }
-
-        if (slot == PunishmentMenuLayout.MUTE_SELECT_SLOT) {
-            session.selectedPunishType(PunishmentType.MUTE);
-            this.renderer.renderPunish(player, session);
-        }
-    }
-
-    private void handleReasonClick(Player player, PunishmentMenuSession session, int slot) {
-        int index = contentIndex(slot);
-
-        if (index < 0) {
-            return;
-        }
-
-        List<PunishmentReason> reasons = this.renderer.filteredReasons(
-            session.selectedPunishType()
+        session.confirmAction(action);
+        session.punishStage(PunishmentPunishStage.CONFIRM);
+        reopen(
+            player,
+            session,
+            "<dark_gray>Confirm " + action.label() + ": <white>{player}</white>",
+            PunishmentMenuLayout.CONFIRM_SIZE
         );
-        int actualIndex = session.page()
-            * PunishmentMenuLayout.PUNISH_CONTENT_SLOTS.length
-            + index;
-
-        if (actualIndex >= reasons.size()) {
-            return;
-        }
-
-        this.actions.createFromReason(player, session.target(), reasons.get(actualIndex));
+        this.renderer.renderPunish(player, session);
     }
 
     private void handleHistoryClick(Player player, PunishmentMenuSession session, int slot) {
@@ -341,13 +567,81 @@ public final class PunishmentMenuService implements Listener {
         });
     }
 
+    private void loadHubState(Player player, PunishmentMenuSession session) {
+        UUID targetId = session.target().uniqueId();
+
+        if (targetId == null) {
+            this.renderer.renderPunish(player, session);
+            return;
+        }
+
+        this.punishmentService.active(targetId, PunishmentType.BAN)
+            .thenCombine(this.punishmentService.active(targetId, PunishmentType.MUTE), (ban, mute) -> {
+                session.active(PunishmentType.BAN, ban.isPresent());
+                session.active(PunishmentType.MUTE, mute.isPresent());
+                return this.punishmentService.active(targetId, PunishmentType.BLACKLIST);
+            })
+            .thenCompose(future -> future)
+            .whenComplete((blacklist, throwable) -> Bukkit.getScheduler().runTask(this.plugin, () -> {
+                if (throwable == null && blacklist != null) {
+                    session.active(PunishmentType.BLACKLIST, blacklist.isPresent());
+                }
+
+                if (this.sessions.get(player.getUniqueId()) != session) {
+                    return;
+                }
+
+                this.renderer.renderPunish(player, session);
+            }));
+    }
+
+    private void loadLadderHistory(Player player, PunishmentMenuSession session) {
+        UUID targetId = session.target().uniqueId();
+
+        if (targetId == null) {
+            session.ladderHistory(List.of());
+            this.renderer.renderPunish(player, session);
+            return;
+        }
+
+        this.punishmentService.history(targetId, LADDER_HISTORY_LIMIT)
+            .whenComplete((records, throwable) -> Bukkit.getScheduler().runTask(this.plugin, () -> {
+                if (this.sessions.get(player.getUniqueId()) != session) {
+                    return;
+                }
+
+                session.ladderHistory(throwable != null || records == null ? List.of() : records);
+                this.renderer.renderPunish(player, session);
+            }));
+    }
+
+    private void reopen(Player player, PunishmentMenuSession session, String title, int size) {
+        showInventory(player, session, title, size);
+    }
+
+    private void deny(Player player) {
+        this.messages.send(player, settings().messages().noPermission());
+    }
+
+    private boolean coolingDown(Player player) {
+        long now = System.currentTimeMillis();
+        Long last = this.clickCooldown.get(player.getUniqueId());
+
+        if (last != null && now - last < 350L) {
+            return true;
+        }
+
+        this.clickCooldown.put(player.getUniqueId(), now);
+        return false;
+    }
+
+    private String ladderTitle(PunishmentType type, CommandTarget target) {
+        return "<dark_gray>" + type.name() + ": <white>{player}</white>";
+    }
+
     private Component title(String template, CommandTarget target) {
         String parsed = template.replace("{player}", target.name());
         return this.miniMessage.deserialize(parsed);
-    }
-
-    private int contentIndex(int slot) {
-        return arrayIndex(PunishmentMenuLayout.PUNISH_CONTENT_SLOTS, slot);
     }
 
     private int arrayIndex(int[] slots, int slot) {
@@ -356,7 +650,6 @@ public final class PunishmentMenuService implements Listener {
             .toList()
             .indexOf(slot);
     }
-
 
     private PunishmentSettings settings() {
         return this.settings.get();

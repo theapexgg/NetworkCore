@@ -49,7 +49,7 @@ public final class LocalPunishmentEnforcementService {
         }
 
         if (punishment.type() == PunishmentType.BAN) {
-            if (!shouldEnforceBanOnThisServer()) {
+            if (apexOwnsJail() || !shouldEnforceBanOnThisServer()) {
                 return;
             }
 
@@ -81,6 +81,10 @@ public final class LocalPunishmentEnforcementService {
 
     public Optional<ActivePunishment> mute(UUID playerId) {
         return this.cache.active(playerId, PunishmentType.MUTE);
+    }
+
+    private boolean apexOwnsJail() {
+        return this.plugin.getServer().getPluginManager().getPlugin("ApexCore") != null;
     }
 
     private boolean shouldEnforceBanOnThisServer() {

@@ -66,7 +66,7 @@ public final class PunishmentListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onLogin(PlayerLoginEvent event) {
-        if (this.settings.get().policy().enforceLoginBans()) {
+        if (this.settings.get().policy().enforceLoginBans() && !apexOwnsJail()) {
             handleBan(event);
         }
 
@@ -162,6 +162,10 @@ public final class PunishmentListener implements Listener {
 
     private String normalize(String value) {
         return value == null ? "" : value.toLowerCase(Locale.ROOT).trim();
+    }
+
+    private boolean apexOwnsJail() {
+        return this.plugin.getServer().getPluginManager().getPlugin("ApexCore") != null;
     }
 
     private PunishmentSettings settings() {

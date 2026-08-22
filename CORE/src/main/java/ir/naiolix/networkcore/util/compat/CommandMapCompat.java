@@ -50,6 +50,32 @@ public final class CommandMapCompat {
         throw new IllegalStateException("Unable to access the Bukkit command map.");
     }
 
+    public static void takeUnprefixed(CommandMap commandMap, String label) {
+        if (label == null || label.isBlank()) {
+            return;
+        }
+
+        String key = label.toLowerCase(java.util.Locale.ROOT);
+        Class<?> type = commandMap.getClass();
+
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField("knownCommands");
+                field.setAccessible(true);
+                Object value = field.get(commandMap);
+
+                if (value instanceof Map<?, ?> mappings) {
+                    mappings.remove(key);
+                }
+                return;
+            } catch (NoSuchFieldException exception) {
+                type = type.getSuperclass();
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                return;
+            }
+        }
+    }
+
     public static void unregister(CommandMap commandMap, Command command) {
         removeKnownCommandMappings(commandMap, command);
         command.unregister(commandMap);

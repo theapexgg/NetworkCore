@@ -8,12 +8,14 @@ import ir.naiolix.networkcore.core.cores.chat.message.ProfileLevelColor;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class ChatFormatService {
@@ -44,7 +46,6 @@ public final class ChatFormatService {
         String tag = resolveTag(payload.tag());
         String player = coloredPlayer(payload.prefix(), payload.senderName());
 
-        String format = PlaceholderBridge.apply(viewer, this.settings.get().format().publicChat());
         Map<String, String> replacements = new HashMap<>();
         replacements.put("server", this.messages.safe(payload.sourceServerId()));
         replacements.put("player", player);
@@ -53,7 +54,11 @@ public final class ChatFormatService {
         replacements.put("message", message);
         replacements.put("level", ProfileLevelColor.tagged(safeLevel(payload.profileLevel())));
         replacements.put("tag", tag);
-        return this.messages.render(format, replacements);
+        replacements.put("clantag", resolveClanTag(payload));
+
+        String format = applyTokens(this.settings.get().format().publicChat(), replacements);
+        format = PlaceholderBridge.apply(viewer, format);
+        return this.messages.render(format, Map.of());
     }
 
     public Component spyMessage(ChatMessagePayload payload) {
@@ -76,6 +81,17 @@ public final class ChatFormatService {
             .toLowerCase(Locale.ROOT);
 
         return message.contains(name);
+    }
+
+    private String applyTokens(String template, Map<String, String> replacements) {
+        String result = template == null ? "" : template;
+
+        for (Map.Entry<String, String> entry : replacements.entrySet()) {
+            String value = entry.getValue() == null ? "" : entry.getValue();
+            result = result.replace("{" + entry.getKey() + "}", value);
+        }
+
+        return result;
     }
 
     private String spacedMeta(String value) {
@@ -104,24 +120,41 @@ public final class ChatFormatService {
         return rendered.endsWith(" ") ? rendered : rendered + " ";
     }
 
+    /**
+     * Apex Teams clan tag between level and rank. Empty on Hub / players with no team.
+     */
+    private String resolveClanTag(ChatMessagePayload payload) {
+        if (payload == null || payload.senderId() == null || payload.senderId().isBlank()) {
+            return "";
+        }
+        if (!Bukkit.getPluginManager().isPluginEnabled("ApexCore")) {
+            return "";
+        }
+        try {
+            Player sender = Bukkit.getPlayer(UUID.fromString(payload.senderId()));
+            if (sender == null || !sender.isOnline()) {
+                return "";
+            }
+            String rendered = PlaceholderBridge.apply(sender, "%apex_clan_chat%");
+            if (rendered == null || rendered.isBlank() || rendered.contains("%apex_clan_chat%")) {
+                return "";
+            }
+            return this.messages.safeMeta(rendered);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     private String coloredPlayer(String prefix, String senderName) {
         String name = this.messages.safe(senderName);
-        String nameColor = trailingLegacyColor(prefix);
-
-        if (nameColor.isBlank()) {
-            return "<gray>" + name + "</gray>";
-        }
-
-        return this.messages.safeMeta(nameColor) + name;
+        return LegacyColorMapper.wrap(trailingColorOnly(prefix), name);
     }
 
     private String coloredMessage(String chatColor, String safeBody) {
-        String color = chatColor == null || chatColor.isBlank() ? "&f" : chatColor.trim();
-        color = color.replace(ChatColor.COLOR_CHAR, '&');
-        return this.messages.safeMeta(color) + safeBody;
+        return LegacyColorMapper.wrap(chatColor, safeBody);
     }
 
-    private String trailingLegacyColor(String prefix) {
+    private String trailingColorOnly(String prefix) {
         if (prefix == null || prefix.isBlank()) {
             return "&7";
         }
@@ -133,7 +166,7 @@ public final class ChatFormatService {
             return "&7";
         }
 
-        return lastColors.replace(ChatColor.COLOR_CHAR, '&');
+        return LegacyColorMapper.colorOnly(lastColors);
     }
 
     private int safeLevel(int profileLevel) {

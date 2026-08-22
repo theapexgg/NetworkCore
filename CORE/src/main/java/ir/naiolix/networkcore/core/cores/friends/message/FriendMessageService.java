@@ -1,9 +1,7 @@
 package ir.naiolix.networkcore.core.cores.friends.message;
 
-import ir.naiolix.networkcore.configuration.ConfigurationManager;
 import ir.naiolix.networkcore.util.compat.LegacyText;
 import ir.naiolix.networkcore.util.text.PlaceholderBridge;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -19,40 +17,82 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Friends lines are self-contained (Apex {@code FRIENDS »} channel style).
+ * Do not prepend the global NetworkCore theme prefix.
+ */
 public final class FriendMessageService {
 
-    private final ConfigurationManager configuration;
-    private final MiniMessage miniMessage;
+    private static final String CHANNEL =
+        "<gold><bold>FRIENDS</bold></gold> <dark_gray>»</dark_gray> ";
 
-    public FriendMessageService(ConfigurationManager configuration) {
-        this.configuration = configuration;
-        this.miniMessage = MiniMessage.miniMessage();
-    }
+    private final MiniMessage miniMessage = MiniMessage.miniMessage();
 
     public void send(CommandSender sender, String template) {
         send(sender, template, Map.of());
     }
 
     public void send(CommandSender sender, String template, Map<String, String> replacements) {
-        Component prefix = this.configuration.globalSettings().theme().prefix();
-        Component message = this.miniMessage.deserialize(apply(sender, template, replacements));
-        LegacyText.send(sender, prefix.append(Component.space()).append(message));
+        LegacyText.send(
+            sender,
+            this.miniMessage.deserialize(CHANNEL + apply(sender, template, replacements))
+        );
+    }
+
+    public void sendBlank(CommandSender sender) {
+        sender.sendMessage("");
+    }
+
+    public void sendHelpLine(
+        CommandSender sender,
+        String label,
+        String usage,
+        String fill,
+        String description,
+        boolean run
+    ) {
+        TextComponent command = new TextComponent("  /friends " + label);
+        command.setColor(ChatColor.YELLOW);
+        command.setHoverEvent(new HoverEvent(
+            HoverEvent.Action.SHOW_TEXT,
+            new ComponentBuilder(usage)
+                .color(ChatColor.YELLOW)
+                .append("\n")
+                .append(description)
+                .color(ChatColor.GRAY)
+                .create()
+        ));
+        command.setClickEvent(new ClickEvent(
+            run ? ClickEvent.Action.RUN_COMMAND : ClickEvent.Action.SUGGEST_COMMAND,
+            fill
+        ));
+
+        TextComponent line = new TextComponent("");
+        line.addExtra(command);
+        line.addExtra(new TextComponent(ChatColor.DARK_GRAY + " » " + ChatColor.GRAY + description));
+
+        if (sender instanceof Player player) {
+            player.spigot().sendMessage(line);
+            return;
+        }
+
+        sender.sendMessage(line.toLegacyText());
     }
 
     public void sendRequestNotification(Player player, String requesterName) {
-        String safeName = requesterName == null ? "Unknown" : requesterName;
+        String safeName = requesterName == null || requesterName.isBlank() ? "Unknown" : requesterName;
         List<BaseComponent> components = new ArrayList<>();
         components.addAll(Arrays.asList(TextComponent.fromLegacyText(
-            LegacyText.serialize(this.configuration.globalSettings().theme().prefix()) + " "
+            LegacyText.miniMessage(CHANNEL)
         )));
         components.addAll(Arrays.asList(TextComponent.fromLegacyText(
-            ChatColor.YELLOW + safeName + ChatColor.GRAY + " sent you a friend request. "
+            ChatColor.WHITE + safeName + ChatColor.GRAY + " sent you a friend request. "
         )));
 
         BaseComponent[] hover = new ComponentBuilder("Click to accept ")
             .color(ChatColor.GRAY)
             .append(safeName)
-            .color(ChatColor.YELLOW)
+            .color(ChatColor.WHITE)
             .create();
         BaseComponent[] accept = new ComponentBuilder("[ACCEPT]")
             .color(ChatColor.GREEN)
@@ -66,6 +106,13 @@ public final class FriendMessageService {
         components.addAll(Arrays.asList(accept));
 
         player.spigot().sendMessage(components.toArray(new BaseComponent[0]));
+    }
+
+    public String userText(String value) {
+        String normalized = value == null ? "" : value.trim();
+        return normalized
+            .replace("\\", "\\\\")
+            .replace("<", "\\<");
     }
 
     private String apply(

@@ -4,6 +4,7 @@ import ir.naiolix.networkcore.core.base.Core;
 import ir.naiolix.networkcore.core.context.CoreContext;
 import ir.naiolix.networkcore.core.cores.admin.commands.CoreAdminCommand;
 import ir.naiolix.networkcore.core.cores.admin.commands.NetworkAdminCommand;
+import ir.naiolix.networkcore.core.cores.admin.commands.NetworkBroadcastCommand;
 import ir.naiolix.networkcore.core.cores.admin.commands.NetworkSendAllCommand;
 import ir.naiolix.networkcore.core.cores.admin.commands.NetworkSendCommand;
 import ir.naiolix.networkcore.core.cores.admin.service.NetworkBroadcastService;
@@ -14,6 +15,7 @@ import ir.naiolix.networkcore.core.result.CoreLoadResult;
 import ir.naiolix.networkcore.core.result.CoreReloadResult;
 import ir.naiolix.networkcore.core.result.CoreShutdownResult;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 
 public final class NetworkAdminCore extends Core {
@@ -47,6 +49,11 @@ public final class NetworkAdminCore extends Core {
             List.of()
         );
         context().commands().register(
+            new NetworkBroadcastCommand(this.broadcasts),
+            broadcastAliases(),
+            NetworkFile.COMMANDS.BROADCAST_PERMISSION
+        );
+        context().commands().register(
             new NetworkSendCommand(this.sends),
             NetworkFile.COMMANDS.SEND_ALIASES,
             NetworkFile.COMMANDS.SEND_PERMISSION
@@ -78,5 +85,19 @@ public final class NetworkAdminCore extends Core {
         }
 
         return CoreShutdownResult.success(name());
+    }
+
+    private static List<String> broadcastAliases() {
+        LinkedHashSet<String> aliases = new LinkedHashSet<>();
+        aliases.add("bc");
+        List<String> configured = NetworkFile.COMMANDS.BROADCAST_ALIASES;
+        if (configured != null) {
+            for (String alias : configured) {
+                if (alias != null && !alias.isBlank()) {
+                    aliases.add(alias.trim());
+                }
+            }
+        }
+        return List.copyOf(aliases);
     }
 }

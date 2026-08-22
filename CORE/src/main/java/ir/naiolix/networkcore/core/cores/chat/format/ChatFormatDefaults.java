@@ -6,7 +6,7 @@ package ir.naiolix.networkcore.core.cores.chat.format;
 public final class ChatFormatDefaults {
 
     public static final String PUBLIC_CHAT = "{tag}<dark_gray>[</dark_gray>{level}<dark_gray>]</dark_gray> "
-        + "{prefix}{player}{suffix}<dark_gray> » </dark_gray>{message}";
+        + "{clantag}{prefix}{player}{suffix}<dark_gray> » </dark_gray>{message}";
 
     private ChatFormatDefaults() {
     }
@@ -36,6 +36,13 @@ public final class ChatFormatDefaults {
 
         if (value.contains("<yellow>{player}</yellow>")) {
             value = value.replace("<yellow>{player}</yellow>", "{player}");
+        }
+
+        if (!value.contains("{clantag}")) {
+            int prefixAt = value.indexOf("{prefix}");
+            if (prefixAt >= 0) {
+                value = value.substring(0, prefixAt) + "{clantag}" + value.substring(prefixAt);
+            }
         }
 
         return value;

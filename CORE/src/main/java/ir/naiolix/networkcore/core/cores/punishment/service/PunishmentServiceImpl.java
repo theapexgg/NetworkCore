@@ -16,12 +16,15 @@ import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.common.payload.PunishmentUpdatePayload;
+import ir.naiolix.networkcore.common.punishment.BlacklistRedisStore;
 import ir.naiolix.networkcore.core.cores.punishment.cache.ActivePunishmentCache;
 import ir.naiolix.networkcore.core.cores.punishment.model.ActivePunishment;
 import ir.naiolix.networkcore.core.cores.punishment.repository.PunishmentRepository;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,18 +37,21 @@ public final class PunishmentServiceImpl implements PunishmentService {
     private final PunishmentRepository repository;
     private final ActivePunishmentCache cache;
     private final LocalPunishmentEnforcementService enforcement;
+    private final BlacklistRedisStore blacklistStore;
     private NetworkSubscription subscription;
 
     public PunishmentServiceImpl(
         NetworkService networkService,
         PunishmentRepository repository,
         ActivePunishmentCache cache,
-        LocalPunishmentEnforcementService enforcement
+        LocalPunishmentEnforcementService enforcement,
+        BlacklistRedisStore blacklistStore
     ) {
         this.networkService = networkService;
         this.repository = repository;
         this.cache = cache;
         this.enforcement = enforcement;
+        this.blacklistStore = blacklistStore;
     }
 
     public void start() {
@@ -53,7 +59,10 @@ public final class PunishmentServiceImpl implements PunishmentService {
             NetworkChannel.PUNISHMENT,
             this::handleNetworkMessage
         );
-        this.repository.activePunishments().thenAccept(this.cache::replaceAll);
+        this.repository.activePunishments().thenAccept(actives -> {
+            this.cache.replaceAll(actives);
+            rebuildBlacklistIndex(actives);
+        });
     }
 
     public void stop() {
@@ -101,11 +110,13 @@ public final class PunishmentServiceImpl implements PunishmentService {
     ) {
         return this.repository.revoke(targetKey, type, issuerId, issuerName, reason)
             .thenCompose(changed -> {
+                this.cache.remove(targetKey, type);
+                removeBlacklistIndex(type, targetKey, null);
                 if (!changed) {
-                    return completed(PunishmentResult.NOT_ACTIVE);
+                    return publishRevoked(type, targetType, targetKey, issuerId, issuerName, reason)
+                        .thenApply(ignored -> PunishmentResult.NOT_ACTIVE);
                 }
 
-                this.cache.remove(targetKey, type);
                 return publishRevoked(type, targetType, targetKey, issuerId, issuerName, reason)
                     .thenCompose(result -> refreshCache().thenApply(ignored -> result));
             });
@@ -134,6 +145,10 @@ public final class PunishmentServiceImpl implements PunishmentService {
     @Override
     public CompletionStage<List<PunishmentRecord>> listActive(PunishmentType type, int limit) {
         return this.repository.listActive(type, limit);
+    }
+
+    public List<ActivePunishment> cachedActives(PunishmentType filter) {
+        return this.cache.list(filter);
     }
 
     @Override
@@ -242,7 +257,10 @@ public final class PunishmentServiceImpl implements PunishmentService {
     }
 
     private CompletionStage<Void> refreshCache() {
-        return this.repository.activePunishments().thenAccept(this.cache::replaceAll);
+        return this.repository.activePunishments().thenAccept(actives -> {
+            this.cache.replaceAll(actives);
+            rebuildBlacklistIndex(actives);
+        });
     }
 
     private boolean requiresActiveUniqueness(PunishmentType type) {
@@ -258,6 +276,7 @@ public final class PunishmentServiceImpl implements PunishmentService {
 
             if (record.active()) {
                 this.cache.put(active);
+                writeBlacklistIndex(record, request.targetKey());
             }
 
             this.enforcement.enforceCreated(active);
@@ -308,7 +327,7 @@ public final class PunishmentServiceImpl implements PunishmentService {
             type.name(),
             targetType.name(),
             targetKey,
-            null,
+            playerIdFromTargetKey(targetKey),
             null,
             issuerId == null ? null : issuerId.toString(),
             issuerName,
@@ -344,6 +363,7 @@ public final class PunishmentServiceImpl implements PunishmentService {
 
         if ("revoked".equalsIgnoreCase(payload.action())) {
             this.cache.remove(payload.targetKey(), type);
+            removeBlacklistIndex(type, payload.targetKey(), uuid(payload.targetId()));
             refreshCache();
             return;
         }
@@ -364,6 +384,7 @@ public final class PunishmentServiceImpl implements PunishmentService {
 
         boolean known = alreadyCached(active);
         this.cache.put(active);
+        writeBlacklistIndex(type, payload.targetKey(), uuid(payload.targetId()), instant(payload.expiresAt()));
         if (!"updated".equalsIgnoreCase(payload.action()) && !known) {
             this.enforcement.enforceCreated(active);
         }
@@ -421,6 +442,85 @@ public final class PunishmentServiceImpl implements PunishmentService {
             .filter(current -> !current.isBlank())
             .map(UUID::fromString)
             .orElse(null);
+    }
+
+    private void rebuildBlacklistIndex(List<ActivePunishment> actives) {
+        if (this.blacklistStore == null) {
+            return;
+        }
+
+        Map<UUID, Instant> players = new HashMap<>();
+        Map<String, Instant> ips = new HashMap<>();
+        for (ActivePunishment active : actives) {
+            if (active.type() != PunishmentType.BLACKLIST) {
+                continue;
+            }
+            if (active.targetId() != null) {
+                players.put(active.targetId(), active.expiresAt());
+            } else if (active.targetKey() != null && active.targetKey().regionMatches(true, 0, "ip:", 0, 3)) {
+                ips.put(active.targetKey().substring(3), active.expiresAt());
+            }
+        }
+
+        try {
+            this.blacklistStore.replacePlayers(players);
+            this.blacklistStore.replaceIps(ips);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void writeBlacklistIndex(PunishmentRecord record, String targetKey) {
+        writeBlacklistIndex(record.type(), targetKey, record.targetId(), record.expiresAt());
+    }
+
+    private void writeBlacklistIndex(
+        PunishmentType type,
+        String targetKey,
+        UUID targetId,
+        Instant expiresAt
+    ) {
+        if (this.blacklistStore == null || type != PunishmentType.BLACKLIST) {
+            return;
+        }
+
+        try {
+            UUID playerId = targetId != null ? targetId : uuid(playerIdFromTargetKey(targetKey));
+            if (playerId != null) {
+                this.blacklistStore.putPlayer(playerId, expiresAt);
+                return;
+            }
+            if (targetKey != null && targetKey.regionMatches(true, 0, "ip:", 0, 3)) {
+                this.blacklistStore.putIpHash(targetKey.substring(3), expiresAt);
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void removeBlacklistIndex(PunishmentType type, String targetKey, UUID targetId) {
+        if (this.blacklistStore == null || type != PunishmentType.BLACKLIST) {
+            return;
+        }
+
+        try {
+            UUID playerId = targetId != null ? targetId : uuid(playerIdFromTargetKey(targetKey));
+            if (playerId != null) {
+                this.blacklistStore.removePlayer(playerId);
+                return;
+            }
+            if (targetKey != null && targetKey.regionMatches(true, 0, "ip:", 0, 3)) {
+                this.blacklistStore.removeIpHash(targetKey.substring(3));
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private String playerIdFromTargetKey(String targetKey) {
+        if (targetKey == null || !targetKey.regionMatches(true, 0, "player:", 0, 7)) {
+            return null;
+        }
+
+        String id = targetKey.substring(7);
+        return uuid(id) == null ? null : id;
     }
 
     private java.time.Instant instant(String value) {

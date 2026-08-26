@@ -43,6 +43,7 @@ public final class PunishmentMenuService implements Listener {
     private final PunishmentMenuItems items;
     private final PunishmentMenuRenderer renderer;
     private final PunishmentMenuActionService actions;
+    private final ActivePunishmentsMenu activeList;
 
     public PunishmentMenuService(
         NetworkCorePlugin plugin,
@@ -73,10 +74,23 @@ public final class PunishmentMenuService implements Listener {
             punishmentService,
             this.ladderRegistry
         );
+        this.activeList = new ActivePunishmentsMenu(
+            plugin,
+            settings,
+            messages,
+            punishmentService,
+            this.items,
+            this.actions
+        );
     }
 
     public void register() {
         Bukkit.getPluginManager().registerEvents(this, this.plugin);
+        this.activeList.register();
+    }
+
+    public void openActiveList(Player viewer, PunishmentType filter) {
+        this.activeList.open(viewer, filter);
     }
 
     public void openPunish(Player viewer, CommandTarget target) {

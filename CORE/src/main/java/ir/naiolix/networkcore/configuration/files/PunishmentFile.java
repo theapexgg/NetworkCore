@@ -20,7 +20,7 @@ public final class PunishmentFile extends StaticConfig {
         public static List<String> BLACKLIST_ALIASES = List.of();
         public static List<String> UNBLACKLIST_ALIASES = List.of();
         public static List<String> HISTORY_ALIASES = List.of();
-        public static List<String> PUNISHMENTS_ALIASES = List.of();
+        public static List<String> PUNISHMENTS_ALIASES = List.of("banlist", "activelist");
         public static List<String> PUNISH_ALIASES = List.of();
         public static List<String> STAFFHISTORY_ALIASES = List.of();
 

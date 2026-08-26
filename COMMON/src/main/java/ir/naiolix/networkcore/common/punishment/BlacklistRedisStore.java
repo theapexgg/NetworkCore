@@ -65,6 +65,42 @@ public final class BlacklistRedisStore implements AutoCloseable {
         sync().hdel(this.ipsKey, normalizeIpKey(ipOrHash));
     }
 
+    public void replacePlayers(Map<UUID, Instant> players) {
+        RedisCommands<String, String> commands = sync();
+        commands.del(this.playersKey);
+        if (players == null || players.isEmpty()) {
+            return;
+        }
+        Map<String, String> encoded = new HashMap<>();
+        for (Map.Entry<UUID, Instant> entry : players.entrySet()) {
+            if (entry.getKey() == null) {
+                continue;
+            }
+            encoded.put(entry.getKey().toString(), expiryValue(entry.getValue()));
+        }
+        if (!encoded.isEmpty()) {
+            commands.hset(this.playersKey, encoded);
+        }
+    }
+
+    public void replaceIps(Map<String, Instant> ips) {
+        RedisCommands<String, String> commands = sync();
+        commands.del(this.ipsKey);
+        if (ips == null || ips.isEmpty()) {
+            return;
+        }
+        Map<String, String> encoded = new HashMap<>();
+        for (Map.Entry<String, Instant> entry : ips.entrySet()) {
+            if (entry.getKey() == null || entry.getKey().isBlank()) {
+                continue;
+            }
+            encoded.put(normalizeIpKey(entry.getKey()), expiryValue(entry.getValue()));
+        }
+        if (!encoded.isEmpty()) {
+            commands.hset(this.ipsKey, encoded);
+        }
+    }
+
     public Map<UUID, Long> loadPlayers() {
         Map<String, String> raw = sync().hgetall(this.playersKey);
         if (raw == null || raw.isEmpty()) {

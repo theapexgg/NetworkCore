@@ -6,8 +6,11 @@ import ir.naiolix.networkcore.api.punishment.PunishmentTargetType;
 import ir.naiolix.networkcore.core.cores.player.service.PlayerNetworkApiService;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import ir.naiolix.networkcore.core.cores.punishment.utils.TargetKeyFactory;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
@@ -50,9 +53,35 @@ public final class CommandTargetResolver {
                 )));
             }
 
-            return this.players.findActivity(lookup).thenApply(activity -> activity
-                .map(this::fromActivity));
+            return this.players.findActivity(lookup).thenApply(activity -> {
+                if (activity.isPresent()) {
+                    return activity.map(this::fromActivity);
+                }
+                return fromBukkit(lookup);
+            });
         });
+    }
+
+    private Optional<CommandTarget> fromBukkit(String lookup) {
+        OfflinePlayer offline;
+        try {
+            offline = Bukkit.getOfflinePlayer(UUID.fromString(lookup));
+        } catch (IllegalArgumentException ignored) {
+            offline = Bukkit.getOfflinePlayer(lookup);
+        }
+        if (offline == null || offline.getUniqueId() == null) {
+            return Optional.empty();
+        }
+        String name = offline.getName() == null || offline.getName().isBlank()
+            ? lookup
+            : offline.getName();
+        return Optional.of(new CommandTarget(
+            PunishmentTargetType.PLAYER,
+            offline.getUniqueId(),
+            name,
+            TargetKeyFactory.player(offline.getUniqueId()),
+            name
+        ));
     }
 
     private CommandTarget fromActivity(NetworkPlayerActivity activity) {

@@ -1,6 +1,8 @@
 package ir.naiolix.networkcore.core.cores.punishment;
 
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentSettings;
+import ir.naiolix.networkcore.common.punishment.BlacklistRedisStore;
+import ir.naiolix.networkcore.common.network.RedisBusSettings;
 import ir.naiolix.networkcore.core.base.Core;
 import ir.naiolix.networkcore.core.context.CoreContext;
 import ir.naiolix.networkcore.core.cores.network.NetworkCore;
@@ -44,6 +46,7 @@ public final class PunishmentCore extends Core {
     private PunishmentMenuService menus;
     private PunishmentMuteQueryService muteQuery;
     private PunishmentListener listener;
+    private BlacklistRedisStore blacklistStore;
 
     public PunishmentCore(CoreContext context) {
         super("punishment", context);
@@ -73,11 +76,13 @@ public final class PunishmentCore extends Core {
             this.messages
         );
         this.muteQuery = new PunishmentMuteQueryService(enforcement);
+        this.blacklistStore = openBlacklistStore();
         this.service = new PunishmentServiceImpl(
             NetworkCore.getInstance().service(),
             this.repository,
             this.cache,
-            enforcement
+            enforcement,
+            this.blacklistStore
         );
         this.service.start();
         this.menus = new PunishmentMenuService(
@@ -87,8 +92,8 @@ public final class PunishmentCore extends Core {
             this.service
         );
         this.menus.register();
-        registerCommands();
         registerListener();
+        registerCommands();
 
         return CoreLoadResult.success(name());
     }
@@ -119,6 +124,11 @@ public final class PunishmentCore extends Core {
             this.cache.clear();
         }
 
+        if (this.blacklistStore != null) {
+            this.blacklistStore.close();
+            this.blacklistStore = null;
+        }
+
         instance = null;
         return CoreShutdownResult.success(name());
     }
@@ -145,6 +155,13 @@ public final class PunishmentCore extends Core {
     }
 
     private void registerCommands() {
+        if (apexOwnsStaffCommands()) {
+            context().logger().info(
+                "ApexCore is on this realm. Staff /punish /unmute /punishments stay on Apex. NetworkCore is the bus."
+            );
+            return;
+        }
+
         PunishmentSettings current = settings();
         CommandTargetResolver resolver = new CommandTargetResolver(
             PlayerCore.getInstance().players()
@@ -311,5 +328,21 @@ public final class PunishmentCore extends Core {
 
     private PunishmentSettings settings() {
         return context().configuration().punishmentSettings();
+    }
+
+    private boolean apexOwnsStaffCommands() {
+        return context().plugin().getServer().getPluginManager().getPlugin("ApexCore") != null;
+    }
+
+    private BlacklistRedisStore openBlacklistStore() {
+        RedisBusSettings bus = context().configuration().networkSettings().bus();
+        try {
+            return new BlacklistRedisStore(bus.redisUri(), bus.namespace());
+        } catch (RuntimeException exception) {
+            context().logger().warning(
+                "Could not open the Redis blacklist index. Proxy kicks will stay RAM-only."
+            );
+            return null;
+        }
     }
 }

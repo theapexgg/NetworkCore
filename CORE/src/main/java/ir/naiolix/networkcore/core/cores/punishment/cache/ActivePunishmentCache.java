@@ -4,7 +4,10 @@ import ir.naiolix.networkcore.api.punishment.PunishmentType;
 import ir.naiolix.networkcore.core.cores.punishment.model.ActivePunishment;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +54,27 @@ public final class ActivePunishmentCache {
 
     public Optional<ActivePunishment> active(UUID targetId, PunishmentType type) {
         return active("player:" + targetId, type);
+    }
+
+    public List<ActivePunishment> list(PunishmentType filter) {
+        Instant now = Instant.now();
+        List<ActivePunishment> out = new ArrayList<>();
+        for (ActivePunishment punishment : this.byTargetAndType.values()) {
+            if (punishment.expired(now)) {
+                continue;
+            }
+            if (punishment.type() != PunishmentType.BAN
+                && punishment.type() != PunishmentType.MUTE
+                && punishment.type() != PunishmentType.BLACKLIST) {
+                continue;
+            }
+            if (filter != null && punishment.type() != filter) {
+                continue;
+            }
+            out.add(punishment);
+        }
+        out.sort(Comparator.comparing(ActivePunishment::createdAt).reversed());
+        return out;
     }
 
     public void clear() {

@@ -60,13 +60,15 @@ public abstract class AbstractRevokePunishmentCommand extends BasePunishmentComm
 
     @Override
     public void execute(CommandSender sender, List<String> arguments) {
-        if (arguments.size() < 2) {
+        if (arguments.isEmpty()) {
             failed(sender, arguments, Failed.INVALID_ARGUMENT);
             return;
         }
 
-        String reason = String.join(" ", arguments.subList(1, arguments.size()));
-        this.targetResolver.resolve(arguments.getFirst(), this.allowIpTarget)
+        String reason = arguments.size() < 2
+            ? "Manual Revoke"
+            : String.join(" ", arguments.subList(1, arguments.size()));
+        this.targetResolver.resolve(arguments.get(0), this.allowIpTarget)
             .whenComplete((target, throwable) -> {
                 if (throwable != null || target.isEmpty()) {
                     sendSync(sender, settings().messages().playerNotFound());

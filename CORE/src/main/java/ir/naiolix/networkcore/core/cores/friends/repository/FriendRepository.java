@@ -169,6 +169,52 @@ public final class FriendRepository extends MongoRepository {
             .into(new ArrayList<>()));
     }
 
+    public CompletableFuture<Long> countFriends(UUID viewerId) {
+        return supplyAsync(() -> collection().countDocuments(Filters.and(
+            Filters.eq("status", ACCEPTED),
+            Filters.eq("members", viewerId.toString())
+        )));
+    }
+
+    public CompletableFuture<Long> countPending(UUID viewerId) {
+        return supplyAsync(() -> collection().countDocuments(Filters.and(
+            Filters.eq("status", PENDING),
+            Filters.eq("recipientId", viewerId.toString())
+        )));
+    }
+
+    public CompletableFuture<List<UUID>> friendMemberIds(UUID viewerId) {
+        return supplyAsync(() -> {
+            List<UUID> ids = new ArrayList<>();
+            String viewer = viewerId.toString();
+            for (Document document : collection()
+                .find(Filters.and(
+                    Filters.eq("status", ACCEPTED),
+                    Filters.eq("members", viewer)
+                ))
+                .projection(new Document("members", 1))) {
+                Object raw = document.get("members");
+                if (!(raw instanceof List<?> members)) {
+                    continue;
+                }
+                for (Object member : members) {
+                    if (member == null) {
+                        continue;
+                    }
+                    String value = member.toString();
+                    if (viewer.equals(value)) {
+                        continue;
+                    }
+                    try {
+                        ids.add(UUID.fromString(value));
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+            return ids;
+        });
+    }
+
     private FriendRecord toRecord(Document document) {
         return new FriendRecord(
             UUID.fromString(document.getString("firstId")),

@@ -41,6 +41,9 @@ public final class FriendsCore extends Core {
         );
         this.api.start();
         this.placeholders = FriendsPlaceholderExpansion.register(this.api);
+        if (this.placeholders != null) {
+            this.api.onUpdate(this.placeholders::invalidate);
+        }
         FriendMessageService messages = new FriendMessageService();
         this.notifications = new FriendNotificationService(
             context().plugin(),
@@ -52,6 +55,7 @@ public final class FriendsCore extends Core {
             new FriendsCommand(
                 context().plugin(),
                 this.service,
+                this.api,
                 messages,
                 this.notifications
             ),

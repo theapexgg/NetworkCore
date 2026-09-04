@@ -39,6 +39,10 @@ public final class GrantServiceImpl implements GrantService {
             return CompletableFuture.completedFuture(GrantResult.GROUP_NOT_ALLOWED);
         }
 
+        if (request.expiresAt() != null && !request.expiresAt().isAfter(Instant.now())) {
+            return CompletableFuture.completedFuture(GrantResult.FAILED);
+        }
+
         return this.luckPerms.api().getUserManager().loadUser(request.targetId())
             .thenCompose(user -> apply(request, user))
             .exceptionally(throwable -> GrantResult.FAILED);
@@ -51,11 +55,23 @@ public final class GrantServiceImpl implements GrantService {
 
     private CompletionStage<GrantResult> apply(GrantRequest request, User user) {
         InheritanceNode node = createNode(request);
+        if (node == null) {
+            return CompletableFuture.completedFuture(GrantResult.FAILED);
+        }
+
         user.data().add(node);
 
         return this.luckPerms.api().getUserManager().saveUser(user)
-            .thenCompose(unused -> this.repository.save(request))
-            .thenApply(unused -> GrantResult.GRANTED);
+            .thenCompose(unused -> this.repository.save(request)
+                .handle((ignored, throwable) -> {
+                    if (throwable == null) {
+                        return GrantResult.GRANTED;
+                    }
+
+                    user.data().remove(node);
+                    this.luckPerms.api().getUserManager().saveUser(user);
+                    return GrantResult.FAILED;
+                }));
     }
 
     private InheritanceNode createNode(GrantRequest request) {
@@ -64,9 +80,11 @@ public final class GrantServiceImpl implements GrantService {
         if (request.expiresAt() != null) {
             Duration duration = Duration.between(Instant.now(), request.expiresAt());
 
-            if (!duration.isNegative() && !duration.isZero()) {
-                builder.expiry(duration);
+            if (duration.isNegative() || duration.isZero()) {
+                return null;
             }
+
+            builder.expiry(duration);
         }
 
         return builder.build();

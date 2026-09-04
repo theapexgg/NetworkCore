@@ -16,6 +16,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 
 import java.util.Arrays;
@@ -171,6 +172,14 @@ public final class PunishmentMenuService implements Listener {
         }
 
         this.sessions.remove(holder.viewerId());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        this.sessions.remove(playerId);
+        this.clickCooldown.remove(playerId);
+        this.ignoreClose.remove(playerId);
     }
 
     private void openLadder(Player viewer, CommandTarget target, PunishmentType type) {

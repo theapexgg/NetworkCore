@@ -14,6 +14,7 @@ import ir.naiolix.networkcore.common.concurrent.TaskExecutor;
 import ir.naiolix.networkcore.common.network.DefaultNetworkService;
 import ir.naiolix.networkcore.common.network.RedisBusSettings;
 import ir.naiolix.networkcore.common.network.RedisNetworkBus;
+import ir.naiolix.networkcore.common.punishment.BlacklistRedisStore;
 import ir.naiolix.networkcore.velocity.configuration.VelocityConfigurationManager;
 import ir.naiolix.networkcore.velocity.configuration.settings.VelocitySettings;
 import ir.naiolix.networkcore.velocity.hook.VelocityLuckPermsHook;
@@ -52,6 +53,7 @@ public final class NetworkCoreVelocityPlugin {
     private RedisNetworkBus networkBus;
     private VelocityPlayerNetworkBridge playerNetworkBridge;
     private VelocityPunishmentBridge punishmentBridge;
+    private BlacklistRedisStore blacklistStore;
     private VelocityMaintenanceBridge maintenanceBridge;
     private VelocityServerLifecycleBridge serverLifecycleBridge;
     private NetworkCoreServices apiServices;
@@ -151,10 +153,12 @@ public final class NetworkCoreVelocityPlugin {
         );
         this.proxy.getEventManager().register(this, this.playerNetworkBridge);
         this.playerNetworkBridge.start();
+        this.blacklistStore = openBlacklistStore(settings.redisBus());
         this.punishmentBridge = new VelocityPunishmentBridge(
             this.proxy,
             networkService,
-            this.logger
+            this.logger,
+            this.blacklistStore
         );
         this.proxy.getEventManager().register(this, this.punishmentBridge);
         this.punishmentBridge.start();
@@ -196,6 +200,11 @@ public final class NetworkCoreVelocityPlugin {
             this.punishmentBridge = null;
         }
 
+        if (this.blacklistStore != null) {
+            this.blacklistStore.close();
+            this.blacklistStore = null;
+        }
+
         if (this.playerNetworkBridge != null) {
             this.playerNetworkBridge.stop();
             this.playerNetworkBridge = null;
@@ -229,6 +238,15 @@ public final class NetworkCoreVelocityPlugin {
             this.logger.warning(
                 "Redis transport is using the default security secret. Change it on every node."
             );
+        }
+    }
+
+    private BlacklistRedisStore openBlacklistStore(RedisBusSettings bus) {
+        try {
+            return new BlacklistRedisStore(bus.redisUri(), bus.namespace());
+        } catch (RuntimeException exception) {
+            this.logger.warning("Could not open the Redis blacklist index. Proxy kicks will stay RAM-only.");
+            return null;
         }
     }
 

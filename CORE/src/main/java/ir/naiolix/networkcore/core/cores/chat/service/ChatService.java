@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 public final class ChatService {
@@ -53,6 +54,7 @@ public final class ChatService {
     private final ChatMessageService messages;
     private final ChatStateService state;
     private final ChatFormatService formatter;
+    private final Map<UUID, NetworkPlayerActivity> activityCache;
     private NetworkSubscription subscription;
 
     public ChatService(
@@ -75,6 +77,7 @@ public final class ChatService {
         this.messages = messages;
         this.state = state;
         this.formatter = formatter;
+        this.activityCache = new ConcurrentHashMap<>();
     }
 
     public void start() {
@@ -88,6 +91,8 @@ public final class ChatService {
         if (current != null) {
             current.close();
         }
+
+        this.activityCache.clear();
     }
 
     public boolean ownsPublicChat() {
@@ -224,6 +229,13 @@ public final class ChatService {
 
     public void clearPlayer(Player player) {
         this.state.clear(player.getUniqueId());
+        this.activityCache.remove(player.getUniqueId());
+    }
+
+    public void invalidateActivity(UUID playerId) {
+        if (playerId != null) {
+            this.activityCache.remove(playerId);
+        }
     }
 
     private CompletionStage<ChatSendResult> muted(Player player, ChatSettings current) {
@@ -232,8 +244,17 @@ public final class ChatService {
     }
 
     private CompletionStage<Optional<NetworkPlayerActivity>> loadActivity(Player player) {
+        NetworkPlayerActivity cached = this.activityCache.get(player.getUniqueId());
+        if (cached != null) {
+            return CompletableFuture.completedFuture(Optional.of(cached));
+        }
+
         try {
-            return PlayerCore.getInstance().players().findActivity(player.getUniqueId());
+            return PlayerCore.getInstance().players().findActivity(player.getUniqueId())
+                .thenApply(activity -> {
+                    activity.ifPresent(value -> this.activityCache.put(player.getUniqueId(), value));
+                    return activity;
+                });
         } catch (IllegalStateException exception) {
             return CompletableFuture.completedFuture(Optional.empty());
         }

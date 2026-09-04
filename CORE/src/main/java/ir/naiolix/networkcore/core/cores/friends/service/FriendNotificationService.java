@@ -7,12 +7,14 @@ import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkService;
 import ir.naiolix.networkcore.api.network.NetworkSubscription;
 import ir.naiolix.networkcore.common.payload.FriendRequestPayload;
+import ir.naiolix.networkcore.common.payload.FriendsUpdatePayload;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.core.cores.friends.message.FriendMessageService;
 import org.bukkit.entity.Player;
 
+import java.util.Map;
 import java.util.UUID;
 
 public final class FriendNotificationService {
@@ -70,16 +72,23 @@ public final class FriendNotificationService {
 
     private void handleMessage(NetworkMessage message) {
         PayloadEnvelope envelope = PayloadCodec.envelope(message.payload()).orElse(null);
-
-        if (envelope == null || envelope.kind() != PayloadKind.FRIEND_REQUEST) {
+        if (envelope == null) {
             return;
         }
 
-        PayloadCodec.decode(message.payload(), FriendRequestPayload.class)
-            .ifPresent(this::deliver);
+        if (envelope.kind() == PayloadKind.FRIEND_REQUEST) {
+            PayloadCodec.decode(message.payload(), FriendRequestPayload.class)
+                .ifPresent(this::deliverRequest);
+            return;
+        }
+
+        if (envelope.kind() == PayloadKind.FRIENDS_UPDATE) {
+            PayloadCodec.decode(message.payload(), FriendsUpdatePayload.class)
+                .ifPresent(this::deliverAccepted);
+        }
     }
 
-    private void deliver(FriendRequestPayload payload) {
+    private void deliverRequest(FriendRequestPayload payload) {
         UUID recipientId;
 
         try {
@@ -94,6 +103,40 @@ public final class FriendNotificationService {
             if (recipient != null && recipient.isOnline()) {
                 this.messages.sendRequestNotification(recipient, payload.requesterName());
             }
+        });
+    }
+
+    private void deliverAccepted(FriendsUpdatePayload payload) {
+        if (payload.result() == null || !"ACCEPTED".equalsIgnoreCase(payload.result())) {
+            return;
+        }
+
+        // Actor is playerId (acceptor or auto-accept requester); notify the other party.
+        UUID actorId;
+        UUID otherId;
+        try {
+            actorId = UUID.fromString(payload.playerId());
+            otherId = UUID.fromString(payload.targetId());
+        } catch (RuntimeException exception) {
+            return;
+        }
+
+        String actorName = payload.playerName() == null ? "Someone" : payload.playerName();
+        this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+            Player other = this.plugin.getServer().getPlayer(otherId);
+            if (other != null && other.isOnline() && !other.getUniqueId().equals(actorId)) {
+                this.messages.send(
+                    other,
+                    "<gray>You are now friends with <white>{player}</white><gray>.",
+                    Map.of("player", this.messages.userText(actorName))
+                );
+            }
+
+            // Auto-accept path: requester is playerId and recipient is target — recipient already
+            // may be the actor when they accepted; also notify playerId when target accepted? covered above.
+            // When A requests and B already pending (auto ACCEPTED), A is playerId and B is target —
+            // B should be notified: otherId=B, actorName=A. Good.
+            // When B accepts, playerId=B, targetId=A — A gets notify. Good.
         });
     }
 }

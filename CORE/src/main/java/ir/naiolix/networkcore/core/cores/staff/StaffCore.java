@@ -13,6 +13,7 @@ import ir.naiolix.networkcore.core.cores.staff.message.StaffMessageRenderer;
 import ir.naiolix.networkcore.core.cores.staff.policy.StaffChannelPolicy;
 import ir.naiolix.networkcore.core.cores.staff.repository.StaffHistoryRepository;
 import ir.naiolix.networkcore.core.cores.staff.service.StaffCommunicationApiService;
+import ir.naiolix.networkcore.core.cores.staff.service.StaffRosterService;
 import ir.naiolix.networkcore.core.result.CoreLoadResult;
 import ir.naiolix.networkcore.core.result.CoreReloadResult;
 import ir.naiolix.networkcore.core.result.CoreShutdownResult;
@@ -25,6 +26,7 @@ public final class StaffCore extends Core {
     private StaffMessageRenderer renderer;
     private StaffChannelPolicy policy;
     private StaffCommunicationApiService service;
+    private StaffRosterService roster;
 
     public StaffCore(CoreContext context) {
         super("staff", context);
@@ -66,6 +68,12 @@ public final class StaffCore extends Core {
             this.policy
         );
         this.service.start();
+        this.roster = new StaffRosterService(
+            context().plugin(),
+            context().hooks().luckPerms(),
+            this::settings
+        );
+        this.roster.start();
         registerCommands();
 
         return CoreLoadResult.success(name());
@@ -78,6 +86,10 @@ public final class StaffCore extends Core {
 
     @Override
     public CoreShutdownResult shutdown() {
+        if (this.roster != null) {
+            this.roster.stop();
+            this.roster = null;
+        }
         if (this.service != null) {
             this.service.stop();
             this.service = null;
@@ -124,7 +136,7 @@ public final class StaffCore extends Core {
                 context().plugin(),
                 this::settings,
                 this.service,
-                context().hooks().luckPerms()
+                this.roster
             ),
             current.commands().staffListAliases(),
             current.commands().staffListPermission()

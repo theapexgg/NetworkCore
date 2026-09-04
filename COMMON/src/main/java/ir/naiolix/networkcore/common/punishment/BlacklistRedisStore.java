@@ -17,13 +17,14 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Durable Redis blacklist index shared by CORE writers and Velocity readers.
+ * Durable Redis punishment index shared by CORE writers and Velocity readers.
  * HASH values store expiry epoch millis, or -1 for permanent.
  */
 public final class BlacklistRedisStore implements AutoCloseable {
 
     private final String playersKey;
     private final String ipsKey;
+    private final String banPlayersKey;
     private final RedisClient client;
     private final StatefulRedisConnection<String, String> connection;
 
@@ -32,6 +33,7 @@ public final class BlacklistRedisStore implements AutoCloseable {
         Objects.requireNonNull(namespace, "namespace");
         this.playersKey = namespace + ":blacklist:players";
         this.ipsKey = namespace + ":blacklist:ips";
+        this.banPlayersKey = namespace + ":ban:players";
         this.client = RedisClient.create(redisUri);
         this.connection = this.client.connect();
     }
@@ -50,6 +52,20 @@ public final class BlacklistRedisStore implements AutoCloseable {
         sync().hdel(this.playersKey, playerId.toString());
     }
 
+    public void putBanPlayer(UUID playerId, Instant expiresAt) {
+        if (playerId == null) {
+            return;
+        }
+        sync().hset(this.banPlayersKey, playerId.toString(), expiryValue(expiresAt));
+    }
+
+    public void removeBanPlayer(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        sync().hdel(this.banPlayersKey, playerId.toString());
+    }
+
     public void putIpHash(String ipOrHash, Instant expiresAt) {
         if (ipOrHash == null || ipOrHash.isBlank()) {
             return;
@@ -66,21 +82,7 @@ public final class BlacklistRedisStore implements AutoCloseable {
     }
 
     public void replacePlayers(Map<UUID, Instant> players) {
-        RedisCommands<String, String> commands = sync();
-        commands.del(this.playersKey);
-        if (players == null || players.isEmpty()) {
-            return;
-        }
-        Map<String, String> encoded = new HashMap<>();
-        for (Map.Entry<UUID, Instant> entry : players.entrySet()) {
-            if (entry.getKey() == null) {
-                continue;
-            }
-            encoded.put(entry.getKey().toString(), expiryValue(entry.getValue()));
-        }
-        if (!encoded.isEmpty()) {
-            commands.hset(this.playersKey, encoded);
-        }
+        replaceHash(this.playersKey, encodePlayers(players));
     }
 
     public void replaceIps(Map<String, Instant> ips) {
@@ -101,26 +103,12 @@ public final class BlacklistRedisStore implements AutoCloseable {
         }
     }
 
+    public void replaceBanPlayers(Map<UUID, Instant> players) {
+        replaceHash(this.banPlayersKey, encodePlayers(players));
+    }
+
     public Map<UUID, Long> loadPlayers() {
-        Map<String, String> raw = sync().hgetall(this.playersKey);
-        if (raw == null || raw.isEmpty()) {
-            return Map.of();
-        }
-        Map<UUID, Long> result = new HashMap<>();
-        long now = System.currentTimeMillis();
-        for (Map.Entry<String, String> entry : raw.entrySet()) {
-            try {
-                UUID id = UUID.fromString(entry.getKey());
-                long expiry = Long.parseLong(entry.getValue());
-                if (expiry != -1L && expiry <= now) {
-                    sync().hdel(this.playersKey, entry.getKey());
-                    continue;
-                }
-                result.put(id, expiry);
-            } catch (RuntimeException ignored) {
-            }
-        }
-        return Collections.unmodifiableMap(result);
+        return loadUuidHash(this.playersKey);
     }
 
     public Map<String, Long> loadIps() {
@@ -144,6 +132,10 @@ public final class BlacklistRedisStore implements AutoCloseable {
         return Collections.unmodifiableMap(result);
     }
 
+    public Map<UUID, Long> loadBanPlayers() {
+        return loadUuidHash(this.banPlayersKey);
+    }
+
     public static String hashIp(String ip) {
         String normalized = ip.trim().toLowerCase(Locale.ROOT);
         try {
@@ -153,6 +145,51 @@ public final class BlacklistRedisStore implements AutoCloseable {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available.", exception);
         }
+    }
+
+    private Map<UUID, Long> loadUuidHash(String key) {
+        Map<String, String> raw = sync().hgetall(key);
+        if (raw == null || raw.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Long> result = new HashMap<>();
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, String> entry : raw.entrySet()) {
+            try {
+                UUID id = UUID.fromString(entry.getKey());
+                long expiry = Long.parseLong(entry.getValue());
+                if (expiry != -1L && expiry <= now) {
+                    sync().hdel(key, entry.getKey());
+                    continue;
+                }
+                result.put(id, expiry);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    private void replaceHash(String key, Map<String, String> encoded) {
+        RedisCommands<String, String> commands = sync();
+        commands.del(key);
+        if (encoded == null || encoded.isEmpty()) {
+            return;
+        }
+        commands.hset(key, encoded);
+    }
+
+    private static Map<String, String> encodePlayers(Map<UUID, Instant> players) {
+        if (players == null || players.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> encoded = new HashMap<>();
+        for (Map.Entry<UUID, Instant> entry : players.entrySet()) {
+            if (entry.getKey() == null) {
+                continue;
+            }
+            encoded.put(entry.getKey().toString(), expiryValue(entry.getValue()));
+        }
+        return encoded;
     }
 
     private static String normalizeIpKey(String ipOrHash) {

@@ -25,13 +25,16 @@ import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BiConsumer;
 
 public final class FriendsServiceImpl implements FriendsService {
 
@@ -39,6 +42,7 @@ public final class FriendsServiceImpl implements FriendsService {
     private final PlayerNetworkApiService players;
     private final NetworkService network;
     private NetworkSubscription subscription;
+    private BiConsumer<UUID, UUID> updateListener;
 
     public FriendsServiceImpl(
         FriendRepository repository,
@@ -48,6 +52,10 @@ public final class FriendsServiceImpl implements FriendsService {
         this.repository = repository;
         this.players = players;
         this.network = network;
+    }
+
+    public void onUpdate(BiConsumer<UUID, UUID> listener) {
+        this.updateListener = listener;
     }
 
     public void start() {
@@ -72,14 +80,30 @@ public final class FriendsServiceImpl implements FriendsService {
 
     @Override
     public CompletionStage<FriendCounts> counts(UUID playerId) {
-        return friends(playerId).thenCombine(pending(playerId), (friendList, pendingList) -> {
-            int online = 0;
-            for (FriendEntry entry : friendList) {
-                if (entry.online()) {
-                    online++;
+        CompletableFuture<Long> total = this.repository.countFriends(playerId);
+        CompletableFuture<Long> pending = this.repository.countPending(playerId);
+        CompletableFuture<List<UUID>> members = this.repository.friendMemberIds(playerId);
+
+        return CompletableFuture.allOf(total, pending, members).thenApply(ignored -> {
+            Set<UUID> online = new HashSet<>();
+            for (NetworkPlayerSnapshot snapshot : this.players.onlinePlayers()) {
+                if (!VisibilityNames.isVanished(snapshot.uniqueId())) {
+                    online.add(snapshot.uniqueId());
                 }
             }
-            return new FriendCounts(friendList.size(), online, pendingList.size());
+
+            int onlineCount = 0;
+            for (UUID friendId : members.join()) {
+                if (online.contains(friendId)) {
+                    onlineCount++;
+                }
+            }
+
+            return new FriendCounts(
+                total.join().intValue(),
+                onlineCount,
+                pending.join().intValue()
+            );
         });
     }
 
@@ -233,6 +257,14 @@ public final class FriendsServiceImpl implements FriendsService {
             "*",
             PayloadCodec.encode(payload)
         );
+        notifyLocalUpdate(playerId, targetId);
+    }
+
+    private void notifyLocalUpdate(UUID playerId, UUID targetId) {
+        BiConsumer<UUID, UUID> listener = this.updateListener;
+        if (listener != null) {
+            listener.accept(playerId, targetId);
+        }
     }
 
     private void handleMessage(NetworkMessage message) {
@@ -241,9 +273,32 @@ public final class FriendsServiceImpl implements FriendsService {
             return;
         }
 
+        if (envelope.kind() == PayloadKind.FRIENDS_UPDATE) {
+            PayloadCodec.decode(message.payload(), FriendsUpdatePayload.class)
+                .ifPresent(update -> {
+                    UUID playerId = parseUuid(update.playerId());
+                    UUID targetId = parseUuid(update.targetId());
+                    if (playerId != null && targetId != null) {
+                        notifyLocalUpdate(playerId, targetId);
+                    }
+                });
+            return;
+        }
+
         if (envelope.kind() == PayloadKind.FRIENDS_QUERY) {
             PayloadCodec.decode(message.payload(), FriendsQueryPayload.class)
                 .ifPresent(query -> handleQuery(query, message.sourceNode()));
+        }
+    }
+
+    private UUID parseUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException exception) {
+            return null;
         }
     }
 

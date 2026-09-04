@@ -88,6 +88,7 @@ public final class VanishCommand extends BaseUtilityCommand {
         List<VisibilityState> vanished = this.visibility.states()
             .stream()
             .filter(VisibilityState::vanished)
+            .filter(state -> this.visibility.isNetworkOnline(state.playerId()))
             .sorted(Comparator.comparing(VisibilityState::visibleName,
                 String.CASE_INSENSITIVE_ORDER))
             .toList();

@@ -6,7 +6,6 @@ import ir.naiolix.networkcore.configuration.settings.messaging.MessagingSettings
 import ir.naiolix.networkcore.core.cores.messaging.cache.ReplyCache;
 import ir.naiolix.networkcore.core.cores.messaging.message.MessagingMessageService;
 import ir.naiolix.networkcore.core.cores.messaging.model.ReplyTarget;
-import ir.naiolix.networkcore.core.cores.utility.UtilityCore;
 import ir.naiolix.networkcore.core.cores.utility.visibility.VisibilityNames;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -44,13 +43,7 @@ public final class PrivateMessageDeliveryService {
                 return;
             }
 
-            UtilityCore core = UtilityCore.current();
-
-            if (core != null && core.visibility() != null
-                && core.visibility().isVanished(targetId)) {
-                return;
-            }
-
+            // Deliver if the target is online on this node — do not drop after SENT.
             deliver(player, payload);
         });
     }

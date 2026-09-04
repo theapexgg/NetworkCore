@@ -5,7 +5,10 @@ import ir.naiolix.networkcore.api.punishment.PunishmentType;
 import ir.naiolix.networkcore.configuration.settings.punishment.PunishmentSettings;
 import ir.naiolix.networkcore.core.cores.punishment.message.PunishmentMessageService;
 import ir.naiolix.networkcore.util.builder.ItemBuilder;
+import ir.naiolix.networkcore.util.compat.PlayerCompat;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
@@ -50,8 +53,11 @@ public final class PunishmentMenuItems {
             .lore("<gray>" + safe(context) + "</gray>")
             .build();
         if (item.getItemMeta() instanceof SkullMeta meta) {
-            meta.setOwner(target);
-            item.setItemMeta(meta);
+            Player online = Bukkit.getPlayerExact(target);
+            if (online != null) {
+                PlayerCompat.skullOwner(meta, online);
+                item.setItemMeta(meta);
+            }
         }
         return item;
     }

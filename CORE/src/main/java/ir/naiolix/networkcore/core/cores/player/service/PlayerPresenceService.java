@@ -2,7 +2,6 @@ package ir.naiolix.networkcore.core.cores.player.service;
 
 import ir.naiolix.networkcore.api.network.NetworkChannel;
 import ir.naiolix.networkcore.api.network.NetworkMessage;
-import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkService;
 import ir.naiolix.networkcore.api.network.NetworkSubscription;
 import ir.naiolix.networkcore.api.server.ServerRole;
@@ -63,8 +62,10 @@ public final class PlayerPresenceService {
             this::handleHeartbeat
         ));
 
+        Instant when = Instant.now();
+        String localNode = this.networkService.localServer().nodeId();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            publishLocalJoin(player);
+            this.cache.online(player.getUniqueId(), player.getName(), localNode, when);
         }
     }
 
@@ -85,7 +86,6 @@ public final class PlayerPresenceService {
             this.networkService.localServer().nodeId(),
             when
         );
-        publishPresence(player, PayloadKind.PLAYER_SERVER_SWITCH, when);
     }
 
     public void publishLocalQuit(Player player) {
@@ -99,22 +99,6 @@ public final class PlayerPresenceService {
 
     public void prune() {
         this.cache.prune(this.settings.get().network().playerCacheTtl());
-    }
-
-    private void publishPresence(Player player, PayloadKind kind, Instant when) {
-        PlayerPresencePayload payload = new PlayerPresencePayload(
-            kind,
-            player.getUniqueId().toString(),
-            player.getName(),
-            this.networkService.localServer().nodeId(),
-            when.toEpochMilli()
-        );
-        this.networkService.publish(
-            NetworkChannel.PLAYER_STATE,
-            NetworkMessageType.EVENT,
-            "*",
-            PayloadCodec.encode(payload)
-        );
     }
 
     private void handlePlayerState(NetworkMessage message) {
@@ -152,19 +136,29 @@ public final class PlayerPresenceService {
     private void applyPresence(PlayerPresencePayload payload) {
         UUID uniqueId = UUID.fromString(payload.playerId());
         Instant when = Instant.ofEpochMilli(payload.timestamp());
+        String localNode = this.networkService.localServer().nodeId();
 
         if (payload.kind() == PayloadKind.PLAYER_OFFLINE) {
+            String lastServer = this.cache.find(uniqueId)
+                .map(snapshot -> snapshot.serverId())
+                .orElse(payload.serverId());
             this.cache.offline(uniqueId, payload.playerName(), payload.serverId(), when);
-            this.repository.recordOffline(
-                uniqueId,
-                payload.playerName(),
-                payload.serverId(),
-                when
-            );
+            if (ownsEvent(localNode, lastServer) || ownsEvent(localNode, payload.serverId())) {
+                this.repository.recordOffline(
+                    uniqueId,
+                    payload.playerName(),
+                    payload.serverId(),
+                    when
+                );
+            }
             return;
         }
 
         this.cache.online(uniqueId, payload.playerName(), payload.serverId(), when);
+
+        if (!ownsEvent(localNode, payload.serverId())) {
+            return;
+        }
 
         if (payload.kind() == PayloadKind.PLAYER_ONLINE) {
             this.repository.recordOnline(uniqueId, payload.playerName(), payload.serverId(), when);
@@ -179,6 +173,13 @@ public final class PlayerPresenceService {
         );
     }
 
+    private boolean ownsEvent(String localNode, String serverId) {
+        if (localNode == null || serverId == null) {
+            return false;
+        }
+
+        return localNode.equalsIgnoreCase(serverId.trim());
+    }
 
     private void applyPresenceHeartbeat(PlayerPresenceHeartbeatPayload payload) {
         Instant when = Instant.ofEpochMilli(payload.timestamp());

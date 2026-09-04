@@ -9,37 +9,47 @@ import ir.naiolix.networkcore.api.network.NetworkMessage;
 import ir.naiolix.networkcore.api.network.NetworkMessageType;
 import ir.naiolix.networkcore.api.network.NetworkService;
 import ir.naiolix.networkcore.api.network.NetworkSubscription;
+import ir.naiolix.networkcore.api.player.NetworkPlayerSnapshot;
 import ir.naiolix.networkcore.common.payload.PayloadCodec;
 import ir.naiolix.networkcore.common.payload.PayloadEnvelope;
 import ir.naiolix.networkcore.common.payload.PayloadKind;
 import ir.naiolix.networkcore.common.payload.VisibilityUpdatePayload;
+import ir.naiolix.networkcore.core.cores.player.PlayerCore;
 import ir.naiolix.networkcore.core.cores.utility.visibility.disguise.DisguiseRankMeta;
 import ir.naiolix.networkcore.core.cores.utility.visibility.disguise.DisguiseRankProvider;
 import ir.naiolix.networkcore.core.cores.utility.visibility.repository.VisibilityRepository;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.metadata.FixedMetadataValue;
+import org.bukkit.scheduler.BukkitTask;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 public final class VisibilityService {
 
     private static final String VANISH_PERMISSION = "networkcore.vanish.see";
+    private static final Duration OFFLINE_TTL = Duration.ofMinutes(30);
+    private static final long SWEEP_INTERVAL_TICKS = 20L * 60L;
+
     private final NetworkCorePlugin plugin;
     private final NetworkService network;
     private final VisibilityRepository repository;
     private final DisguiseRankProvider ranks;
     private final Map<UUID, VisibilityState> states;
+    private final Map<UUID, CompletableFuture<Void>> preloadFutures;
     private final MiniMessage miniMessage;
     private NetworkSubscription subscription;
+    private BukkitTask sweepTask;
 
     public VisibilityService(
         NetworkCorePlugin plugin,
@@ -52,6 +62,7 @@ public final class VisibilityService {
         this.repository = repository;
         this.ranks = ranks;
         this.states = new ConcurrentHashMap<>();
+        this.preloadFutures = new ConcurrentHashMap<>();
         this.miniMessage = MiniMessage.miniMessage();
     }
 
@@ -61,6 +72,12 @@ public final class VisibilityService {
         this.subscription = this.network.subscribe(
             NetworkChannel.PLAYER_STATE,
             this::handleNetworkMessage
+        );
+        this.sweepTask = Bukkit.getScheduler().runTaskTimer(
+            this.plugin,
+            this::sweepOfflineStates,
+            SWEEP_INTERVAL_TICKS,
+            SWEEP_INTERVAL_TICKS
         );
     }
 
@@ -72,46 +89,75 @@ public final class VisibilityService {
             current.close();
         }
 
+        BukkitTask sweep = this.sweepTask;
+        this.sweepTask = null;
+        if (sweep != null) {
+            sweep.cancel();
+        }
+
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.removeMetadata("networkcore-vanished", this.plugin);
             resetDisguise(player);
         }
 
+        this.preloadFutures.clear();
         this.states.clear();
     }
 
-    public void preloadForLogin(UUID playerId, String playerName) {
-        try {
-            Optional<VisibilityState> persisted = this.repository.load(playerId)
-                .get(2L, TimeUnit.SECONDS);
+    public CompletableFuture<Void> preloadForLogin(UUID playerId, String playerName) {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        this.preloadFutures.put(playerId, future);
 
-            if (persisted.isEmpty()) {
-                this.states.remove(playerId);
-                return;
+        // Fire-and-forget — never block AsyncPlayerPreLogin up to 2s on Mongo.
+        this.repository.load(playerId).whenComplete((persisted, throwable) -> {
+            try {
+                if (throwable != null || persisted == null || persisted.isEmpty()) {
+                    this.states.remove(playerId);
+                    return;
+                }
+
+                VisibilityState state = persisted.get();
+                if (!state.vanished() && !state.disguised()) {
+                    this.states.remove(playerId);
+                    return;
+                }
+
+                put(new VisibilityState(
+                    playerId,
+                    playerName,
+                    this.network.localServer().nodeId(),
+                    state.vanished(),
+                    state.disguised(),
+                    state.disguiseName(),
+                    state.rank(),
+                    state.prefix(),
+                    state.suffix(),
+                    Instant.now()
+                ));
+
+                // Pre-login finished before Mongo — apply once they are online.
+                Bukkit.getScheduler().runTask(this.plugin, () -> {
+                    Player online = Bukkit.getPlayer(playerId);
+                    if (online == null || !online.isOnline()) {
+                        return;
+                    }
+
+                    applyLoadedState(online);
+                    if (isVanished(playerId)) {
+                        applyLocal(online);
+                    }
+                });
+            } finally {
+                future.complete(null);
+                this.preloadFutures.remove(playerId, future);
             }
+        });
 
-            VisibilityState state = persisted.get();
+        return future;
+    }
 
-            if (!state.vanished() && !state.disguised()) {
-                this.states.remove(playerId);
-                return;
-            }
-
-            put(new VisibilityState(
-                playerId,
-                playerName,
-                this.network.localServer().nodeId(),
-                state.vanished(),
-                state.disguised(),
-                state.disguiseName(),
-                state.rank(),
-                state.prefix(),
-                state.suffix(),
-                Instant.now()
-            ));
-        } catch (Exception ignored) {
-            this.states.remove(playerId);
-        }
+    public CompletableFuture<Void> preloadFuture(UUID playerId) {
+        return this.preloadFutures.getOrDefault(playerId, CompletableFuture.completedFuture(null));
     }
 
     public boolean isVanished(UUID playerId) {
@@ -123,7 +169,7 @@ public final class VisibilityService {
     }
 
     public boolean canContact(CommandSenderView sender, UUID targetId) {
-        return !isVanished(targetId);
+        return canSee(sender, targetId);
     }
 
     public Optional<VisibilityState> state(UUID playerId) {
@@ -249,33 +295,10 @@ public final class VisibilityService {
     }
 
     public void applyForJoin(Player joiner) {
-        VisibilityState state = this.states.get(joiner.getUniqueId());
+        applyLoadedState(joiner);
 
-        if (state != null) {
-            VisibilityState next = new VisibilityState(
-                joiner.getUniqueId(),
-                joiner.getName(),
-                this.network.localServer().nodeId(),
-                state.vanished(),
-                state.disguised(),
-                state.disguiseName(),
-                state.rank(),
-                state.prefix(),
-                state.suffix(),
-                Instant.now()
-            );
-            put(next);
-            persist(next);
-            publish(next);
-
-            if (next.disguised()) {
-                applyDisguise(joiner, next);
-                remindDisguise(joiner, next);
-            } else {
-                resetDisguise(joiner);
-            }
-        }
-
+        // Only hide vanished targets. Everyone else is already visible — calling
+        // show() for the whole online list is a join packet storm.
         for (Player target : Bukkit.getOnlinePlayers()) {
             if (target.equals(joiner)) {
                 continue;
@@ -283,8 +306,6 @@ public final class VisibilityService {
 
             if (isVanished(target.getUniqueId()) && !joiner.hasPermission(VANISH_PERMISSION)) {
                 PlayerCompat.hide(joiner, target);
-            } else {
-                PlayerCompat.show(joiner, target);
             }
         }
 
@@ -293,8 +314,53 @@ public final class VisibilityService {
         }
     }
 
+    private void applyLoadedState(Player joiner) {
+        VisibilityState state = this.states.get(joiner.getUniqueId());
+        if (state == null) {
+            return;
+        }
+
+        String localNode = this.network.localServer().nodeId();
+        boolean identityChanged = !localNode.equals(state.serverId())
+            || !joiner.getName().equals(state.playerName());
+
+        VisibilityState next = new VisibilityState(
+            joiner.getUniqueId(),
+            joiner.getName(),
+            localNode,
+            state.vanished(),
+            state.disguised(),
+            state.disguiseName(),
+            state.rank(),
+            state.prefix(),
+            state.suffix(),
+            Instant.now()
+        );
+        put(next);
+
+        if (identityChanged) {
+            persist(next);
+            publish(next);
+        }
+
+        if (next.disguised()) {
+            applyDisguise(joiner, next);
+            remindDisguise(joiner, next);
+        } else {
+            resetDisguise(joiner);
+        }
+    }
+
     public void removeLocal(Player player) {
         player.removeMetadata("networkcore-vanished", this.plugin);
+        VisibilityState state = this.states.get(player.getUniqueId());
+        if (state == null) {
+            return;
+        }
+
+        if (!state.vanished() && !state.disguised()) {
+            this.states.remove(player.getUniqueId());
+        }
     }
 
     private void put(VisibilityState state) {
@@ -310,8 +376,10 @@ public final class VisibilityService {
                 continue;
             }
 
-            if (vanished && !viewer.hasPermission(VANISH_PERMISSION)) {
-                PlayerCompat.hide(viewer, target);
+            if (vanished) {
+                if (!viewer.hasPermission(VANISH_PERMISSION)) {
+                    PlayerCompat.hide(viewer, target);
+                }
             } else {
                 PlayerCompat.show(viewer, target);
             }
@@ -380,10 +448,10 @@ public final class VisibilityService {
         }
 
         PayloadCodec.decode(message.payload(), VisibilityUpdatePayload.class)
-            .ifPresent(this::handleUpdate);
+            .ifPresent(payload -> handleUpdate(message, payload));
     }
 
-    private void handleUpdate(VisibilityUpdatePayload payload) {
+    private void handleUpdate(NetworkMessage message, VisibilityUpdatePayload payload) {
         UUID playerId;
 
         try {
@@ -405,6 +473,12 @@ public final class VisibilityService {
             Instant.ofEpochMilli(payload.timestamp())
         );
         put(state);
+
+        // Local already applied persist/publish path — skip self-echo applyLocal.
+        if (this.network.localServer().nodeId().equals(message.sourceNode())) {
+            return;
+        }
+
         Player local = Bukkit.getPlayer(playerId);
 
         if (local == null) {
@@ -420,6 +494,57 @@ public final class VisibilityService {
                 resetDisguise(local);
             }
         });
+    }
+
+    private void sweepOfflineStates() {
+        Instant cutoff = Instant.now().minus(OFFLINE_TTL);
+        Set<UUID> online = networkOnlineIds();
+
+        for (Map.Entry<UUID, VisibilityState> entry : this.states.entrySet()) {
+            UUID playerId = entry.getKey();
+            VisibilityState state = entry.getValue();
+            if (online.contains(playerId)) {
+                continue;
+            }
+
+            if (state.updatedAt().isBefore(cutoff)) {
+                this.states.remove(playerId, state);
+            }
+        }
+    }
+
+    private Set<UUID> networkOnlineIds() {
+        Set<UUID> online = new HashSet<>();
+        try {
+            for (NetworkPlayerSnapshot snapshot : PlayerCore.getInstance().players().onlinePlayers()) {
+                online.add(snapshot.uniqueId());
+            }
+        } catch (IllegalStateException ignored) {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                online.add(player.getUniqueId());
+            }
+        }
+        return online;
+    }
+
+    public boolean isNetworkOnline(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+
+        Player local = Bukkit.getPlayer(playerId);
+        if (local != null && local.isOnline()) {
+            return true;
+        }
+
+        try {
+            return PlayerCore.getInstance().players().findOnline(playerId)
+                .toCompletableFuture()
+                .getNow(Optional.empty())
+                .isPresent();
+        } catch (IllegalStateException ignored) {
+            return false;
+        }
     }
 
     private String defaultRank(Player player) {

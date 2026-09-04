@@ -148,6 +148,7 @@ public final class UtilityCore extends Core {
         );
         this.visibilityMenus.register();
         this.visibilityListener = new VisibilityListener(
+            context().plugin(),
             this.visibility,
             this.joinNotify,
             this::settings

@@ -15,18 +15,20 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class ActivePunishmentCache {
 
-    private final Map<String, ActivePunishment> byTargetAndType;
+    private volatile Map<String, ActivePunishment> byTargetAndType;
 
     public ActivePunishmentCache() {
         this.byTargetAndType = new ConcurrentHashMap<>();
     }
 
     public void replaceAll(Collection<ActivePunishment> punishments) {
-        this.byTargetAndType.clear();
-
-        for (ActivePunishment punishment : punishments) {
-            put(punishment);
+        Map<String, ActivePunishment> next = new ConcurrentHashMap<>();
+        if (punishments != null) {
+            for (ActivePunishment punishment : punishments) {
+                next.put(key(punishment.targetKey(), punishment.type()), punishment);
+            }
         }
+        this.byTargetAndType = next;
     }
 
     public void put(ActivePunishment punishment) {
@@ -78,7 +80,7 @@ public final class ActivePunishmentCache {
     }
 
     public void clear() {
-        this.byTargetAndType.clear();
+        this.byTargetAndType = new ConcurrentHashMap<>();
     }
 
     private String key(String targetKey, PunishmentType type) {

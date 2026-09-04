@@ -26,8 +26,6 @@ import ir.naiolix.networkcore.common.payload.ServerHeartbeatPayload;
 import ir.naiolix.networkcore.common.payload.StaffTransferPayload;
 import ir.naiolix.networkcore.velocity.configuration.settings.VelocitySettings;
 import ir.naiolix.networkcore.velocity.logger.VelocityLogger;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -317,7 +315,6 @@ public final class VelocityPlayerNetworkBridge {
             System.currentTimeMillis()
         );
 
-        sendProxyStaffTransfer(payload);
         this.networkService.publish(
             NetworkChannel.STAFF_ALERT,
             NetworkMessageType.EVENT,
@@ -331,35 +328,6 @@ public final class VelocityPlayerNetworkBridge {
                 player.getUsername()
             );
         }
-    }
-
-    private void sendProxyStaffTransfer(StaffTransferPayload payload) {
-        Component component = transferComponent(payload);
-
-        for (Player receiver : this.proxy.getAllPlayers()) {
-            if (canReceiveTransferAlert(receiver)) {
-                receiver.sendMessage(component);
-            }
-        }
-    }
-
-    private Component transferComponent(StaffTransferPayload payload) {
-        String message = "<gray>[</gray><gold><bold>STAFF</bold></gold>"
-            + "<gray>]</gray> <white>" + safe(payload.playerName()) + "</white>"
-            + " <gray>moved</gray> <yellow>" + safe(displayName(payload.fromServerId()))
-            + "</yellow> <gray>→</gray> <yellow>" + safe(displayName(payload.toServerId()))
-            + "</yellow><gray>.</gray>";
-        return MiniMessage.miniMessage().deserialize(message);
-    }
-
-    private String safe(String value) {
-        return value == null ? "" : value.replace("<", "\\<");
-    }
-
-    private boolean canReceiveTransferAlert(Player player) {
-        return this.settings.get().player().staffTransferReceivePermissions()
-            .stream()
-            .anyMatch(player::hasPermission);
     }
 
     private void startHeartbeats() {

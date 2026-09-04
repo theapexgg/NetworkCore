@@ -17,11 +17,10 @@ public final class PlayerConnectionListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         this.presenceService.publishLocalJoin(event.getPlayer());
-        this.presenceService.prune();
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        this.presenceService.prune();
+        this.presenceService.publishLocalQuit(event.getPlayer());
     }
 }
